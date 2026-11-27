@@ -1,4 +1,5 @@
 
+
 package com.proje.blokzincirbagisplatformu.service;
 
 import java.util.List;
@@ -13,5 +14,4 @@ public interface TemelService<T> {
     List<T> tumunuGetir();
 
     void sil(Long id);
-
 }

@@ -1,3 +1,4 @@
+
 package com.proje.blokzincirbagisplatformu.dto.response;
 
 import java.time.LocalDateTime;
@@ -10,6 +11,7 @@ public record TedarikciResponse(
         String email,
         String telefon,
         String adres,
+        String cuzdanAdresi,
         Boolean aktif,
         LocalDateTime olusturmaTarihi
 

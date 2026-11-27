@@ -15,58 +15,62 @@ import java.util.List;
 public interface HarcamaOnayRepository
         extends JpaRepository<HarcamaOnay, Long> {
 
-    // Harcamaya ait tüm onaylar
     List<HarcamaOnay> findByHarcama_Id(Long harcamaId);
 
-    // Onaylayan kullanıcının verdiği kararlar
     Page<HarcamaOnay> findByOnaylayan_Id(
-            Long kullaniciId, Pageable pageable);
+            Long kullaniciId, Pageable pageable
+    );
 
-    // Belirli karar türüne göre listeleme
     Page<HarcamaOnay> findByKarar(
-            OnayKarari karar, Pageable pageable);
+            OnayKarari karar, Pageable pageable
+    );
 
-    // Harcama ve karar türüne göre listeleme
     List<HarcamaOnay> findByHarcama_IdAndKarar(
-            Long harcamaId, OnayKarari karar);
+            Long harcamaId, OnayKarari karar
+    );
 
-    // Kullanıcı bu harcamayı daha önce değerlendirmiş mi?
     boolean existsByHarcama_IdAndOnaylayan_Id(
-            Long harcamaId, Long kullaniciId);
+            Long harcamaId, Long kullaniciId
+    );
 
-    // Kullanıcı belirli kararı vermiş mi?
     boolean existsByHarcama_IdAndOnaylayan_IdAndKarar(
             Long harcamaId,
             Long kullaniciId,
-            OnayKarari karar);
+            OnayKarari karar
+    );
 
-    // Harcama için belirli karar sayısı
+    boolean existsByHarcama_Id(Long harcamaId);
+
     long countByHarcama_IdAndKarar(
-            Long harcamaId, OnayKarari karar);
+            Long harcamaId, OnayKarari karar
+    );
 
-    // Onay tarihi aralığındaki kayıtlar
     Page<HarcamaOnay> findByOnayTarihiBetween(
             LocalDateTime baslangic,
             LocalDateTime bitis,
-            Pageable pageable);
+            Pageable pageable
+    );
 
-    // Harcama onaylarını kullanıcı bilgisiyle getirme
     @Query("""
         SELECT ho FROM HarcamaOnay ho
+        JOIN FETCH ho.harcama
         JOIN FETCH ho.onaylayan
         WHERE ho.harcama.id = :harcamaId
         ORDER BY ho.onayTarihi DESC
         """)
     List<HarcamaOnay> harcamaOnayGecmisiniGetir(
-            @Param("harcamaId") Long harcamaId);
+            @Param("harcamaId") Long harcamaId
+    );
 
-    // Kullanıcının verdiği son onay kayıtları
     @Query("""
         SELECT ho FROM HarcamaOnay ho
+        JOIN FETCH ho.harcama
+        JOIN FETCH ho.onaylayan
         WHERE ho.onaylayan.id = :kullaniciId
         ORDER BY ho.onayTarihi DESC
         """)
     Page<HarcamaOnay> kullaniciOnayGecmisiniGetir(
             @Param("kullaniciId") Long kullaniciId,
-            Pageable pageable);
+            Pageable pageable
+    );
 }

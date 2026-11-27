@@ -20,6 +20,11 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
 
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
 server:
   port: 8081
 
@@ -31,3 +36,7 @@ blockchain:
   rpc-url: ${BLOCKCHAIN_RPC_URL}
   contract-address: "0x1E857D23Af68ec39a39b3336f071AA5967A6724d"
   private-key: ${BLOCKCHAIN_PRIVATE_KEY:}
+
+app:
+  dosya-yukleme:
+    kanit-belgeleri-dizini: uploads/kanit-belgeleri

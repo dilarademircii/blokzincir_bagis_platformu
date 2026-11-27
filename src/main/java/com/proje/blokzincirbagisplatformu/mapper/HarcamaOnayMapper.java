@@ -4,7 +4,6 @@ package com.proje.blokzincirbagisplatformu.mapper;
 import com.proje.blokzincirbagisplatformu.dto.request.HarcamaOnayRequest;
 import com.proje.blokzincirbagisplatformu.dto.response.HarcamaOnayResponse;
 import com.proje.blokzincirbagisplatformu.model.HarcamaOnay;
-
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

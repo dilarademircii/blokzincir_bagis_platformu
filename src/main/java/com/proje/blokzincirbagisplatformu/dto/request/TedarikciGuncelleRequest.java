@@ -1,6 +1,8 @@
+
 package com.proje.blokzincirbagisplatformu.dto.request;
 
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record TedarikciGuncelleRequest(
@@ -20,6 +22,12 @@ public record TedarikciGuncelleRequest(
 
         String adres,
 
-        Boolean aktif
+        Boolean aktif,
+
+        @Pattern(
+                regexp = "^0x[a-fA-F0-9]{40}$",
+                message = "Geçerli bir Ethereum cüzdan adresi giriniz."
+        )
+        String cuzdanAdresi
 
 ) {}

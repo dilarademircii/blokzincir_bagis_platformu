@@ -58,5 +58,13 @@ public interface TedarikciRepository extends JpaRepository<Tedarikci, Long> {
     Page<Tedarikci> tedarikciAra(
             @Param("arama") String arama,
             Pageable pageable);
+    // Cüzdan adresi daha önce kullanılmış mı?
+    boolean existsByCuzdanAdresi(String cuzdanAdresi);
+
+    // Güncelleme sırasında başka bir tedarikçiye ait mi?
+    boolean existsByCuzdanAdresiAndIdNot(
+            String cuzdanAdresi,
+            Long id
+    );
 }
 

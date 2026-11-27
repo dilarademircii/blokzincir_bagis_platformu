@@ -1,7 +1,8 @@
+
 package com.proje.blokzincirbagisplatformu.service;
 
+import com.proje.blokzincirbagisplatformu.dto.request.HarcamaOnayRequest;
 import com.proje.blokzincirbagisplatformu.dto.response.HarcamaOnayResponse;
-import com.proje.blokzincirbagisplatformu.model.HarcamaOnay;
 import com.proje.blokzincirbagisplatformu.model.enums.OnayKarari;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -9,35 +10,50 @@ import org.springframework.data.domain.Pageable;
 import java.time.LocalDateTime;
 import java.util.List;
 
-public interface HarcamaOnayService extends TemelService<HarcamaOnay> {
+public interface HarcamaOnayService {
 
-    /** Harcamaya ait tüm onaylar */
-    List<HarcamaOnay> harcamaIdIleGetir(Long harcamaId);
+    HarcamaOnayResponse harcamaKarariVer(
+            HarcamaOnayRequest request,
+            String cuzdanAdresi
+    );
 
-    /** Onaylayan kullanıcının verdiği kararlar (sayfalı) */
-    Page<HarcamaOnay> onaylayanIdIleGetir(Long kullaniciId, Pageable pageable);
+    List<HarcamaOnayResponse> harcamaIdIleGetir(Long harcamaId);
 
-    /** Belirli karar türüne göre listele */
-    Page<HarcamaOnay> kararIleGetir(OnayKarari karar, Pageable pageable);
+    Page<HarcamaOnayResponse> onaylayanIdIleGetir(
+            Long kullaniciId, Pageable pageable
+    );
 
-    /** Harcama ve karar türüne göre listele */
-    List<HarcamaOnay> harcamaVeKararIleGetir(Long harcamaId, OnayKarari karar);
+    Page<HarcamaOnayResponse> kararIleGetir(
+            OnayKarari karar, Pageable pageable
+    );
 
-    /** Kullanıcı bu harcamayı daha önce değerlendirmiş mi? */
-    boolean kullaniciHarcamayiDegerlendirmisMi(Long harcamaId, Long kullaniciId);
+    List<HarcamaOnayResponse> harcamaVeKararIleGetir(
+            Long harcamaId, OnayKarari karar
+    );
 
-    /** Kullanıcı belirli kararı vermiş mi? */
-    boolean kullaniciKarariVarMi(Long harcamaId, Long kullaniciId, OnayKarari karar);
+    boolean kullaniciHarcamayiDegerlendirmisMi(
+            Long harcamaId, Long kullaniciId
+    );
 
-    /** Harcama için belirli karar sayısı */
-    long harcamaKararSayisi(Long harcamaId, OnayKarari karar);
+    boolean kullaniciKarariVarMi(
+            Long harcamaId, Long kullaniciId, OnayKarari karar
+    );
 
-    /** Onay tarihi aralığındaki kayıtlar */
-    Page<HarcamaOnay> tarihAraligiIleGetir(LocalDateTime baslangic, LocalDateTime bitis, Pageable pageable);
+    long harcamaKararSayisi(
+            Long harcamaId, OnayKarari karar
+    );
 
-    /** Harcama onaylarını kullanıcı bilgisiyle getir */
-    List<HarcamaOnay> harcamaOnayGecmisiniGetir(Long harcamaId);
+    Page<HarcamaOnayResponse> tarihAraligiIleGetir(
+            LocalDateTime baslangic,
+            LocalDateTime bitis,
+            Pageable pageable
+    );
 
-    /** Kullanıcının verdiği onay geçmişi (Response DTO döner) */
-    Page<HarcamaOnayResponse> kullaniciOnayGecmisiniGetir(Long kullaniciId, Pageable pageable);
+    List<HarcamaOnayResponse> harcamaOnayGecmisiniGetir(
+            Long harcamaId
+    );
+
+    Page<HarcamaOnayResponse> kullaniciOnayGecmisiniGetir(
+            Long kullaniciId, Pageable pageable
+    );
 }

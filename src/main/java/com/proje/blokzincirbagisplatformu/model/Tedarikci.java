@@ -34,6 +34,8 @@ public class Tedarikci {
 
     @Column(length = 500)
     private String adres;
+    @Column(name = "cuzdan_adresi", unique = true, length = 42)
+    private String cuzdanAdresi;
 
     @Column(nullable = false)
     private Boolean aktif = true;

@@ -11,9 +11,10 @@ import java.time.LocalDateTime;
 public record KampanyaRequest(
 
         @NotBlank(message = "Kampanya başlığı boş bırakılamaz.")
-        @Size(max = 255)
+        @Size(max = 150)
         String baslik,
 
+        @NotBlank(message = "Kampanya açıklaması boş bırakılamaz.")
         String aciklama,
 
         @NotNull(message = "Hedef tutar zorunludur.")

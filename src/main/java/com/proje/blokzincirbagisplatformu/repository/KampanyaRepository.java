@@ -12,7 +12,8 @@ import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
+import java.util.Optional;import org.springframework.data.jpa.repository.Query;
+import java.util.List;
 
 public interface KampanyaRepository extends JpaRepository<Kampanya, Long> {
 
@@ -58,7 +59,8 @@ public interface KampanyaRepository extends JpaRepository<Kampanya, Long> {
             @Param("durum") KampanyaDurumu durum,
             @Param("simdi") LocalDateTime simdi,
             Pageable pageable);
-
+    @Query("SELECT k FROM Kampanya k JOIN FETCH k.kurum")
+    List<Kampanya> tumKampanyalariKurumlaGetir();
     // Kampanyanın bağlı olduğu kurumla birlikte getirilmesi
     @Query("""
         SELECT k FROM Kampanya k

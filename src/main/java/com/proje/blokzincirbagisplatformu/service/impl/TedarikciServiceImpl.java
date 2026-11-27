@@ -82,7 +82,39 @@ public class TedarikciServiceImpl extends TemelServiceImpl<Tedarikci>
     public Page<Tedarikci> ara(String arama, Pageable pageable) {
         return tedarikciRepository.tedarikciAra(arama, pageable);
     }
+    @Override
+    public Tedarikci kaydet(Tedarikci tedarikci) {
 
+        String cuzdanAdresi = tedarikci.getCuzdanAdresi();
+
+        // Cüzdan adresi girilmişse benzersizlik kontrolü yap
+        if (cuzdanAdresi != null && !cuzdanAdresi.isBlank()) {
+
+            boolean adresKayitli;
+
+            if (tedarikci.getId() == null) {
+                // Yeni tedarikçi ekleniyorsa
+                adresKayitli =
+                        tedarikciRepository.existsByCuzdanAdresi(cuzdanAdresi);
+
+            } else {
+                // Güncelleme yapılıyorsa kendi kaydını hariç tut
+                adresKayitli =
+                        tedarikciRepository.existsByCuzdanAdresiAndIdNot(
+                                cuzdanAdresi,
+                                tedarikci.getId()
+                        );
+            }
+
+            if (adresKayitli) {
+                throw new IllegalArgumentException(
+                        "Bu Ethereum cüzdan adresi başka bir tedarikçiye kayıtlı."
+                );
+            }
+        }
+
+        return super.kaydet(tedarikci);
+    }
     @Override
     public Tedarikci durumGuncelle(Long tedarikciId, Boolean aktif) {
         Tedarikci tedarikci = tedarikciRepository.findById(tedarikciId)
