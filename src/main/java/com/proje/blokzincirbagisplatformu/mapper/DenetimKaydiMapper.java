@@ -17,10 +17,6 @@ public interface DenetimKaydiMapper {
     DenetimKaydi requestToEntity(DenetimKaydiRequest request);
 
     @Mapping(target = "kullaniciId", source = "kullanici.id")
-    @Mapping(
-            target = "kullaniciAdSoyad",
-            expression = "java(denetimKaydi.getKullanici() == null ? null : denetimKaydi.getKullanici().getAd() + \" \" + denetimKaydi.getKullanici().getSoyad())"
-    )
     DenetimKaydiResponse entityToResponse(
             DenetimKaydi denetimKaydi
     );

@@ -1,10 +1,11 @@
 
 package com.proje.blokzincirbagisplatformu.service.impl;
-
+import com.proje.blokzincirbagisplatformu.service.JwtService;
 import com.proje.blokzincirbagisplatformu.dto.request.CuzdanEkleRequest;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.repository.KullaniciRepository;
@@ -12,6 +13,9 @@ import com.proje.blokzincirbagisplatformu.service.CuzdanService;
 import com.proje.blokzincirbagisplatformu.service.JwtService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.web3j.crypto.Keys;
@@ -25,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -52,10 +57,80 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<Cuzdan> idIleGetir(Long id) {
+        Kullanici girisYapanKullanici = authenticatedUser();
+        return super.idIleGetir(id)
+                .filter(cuzdan -> canReadAllWallets(girisYapanKullanici)
+                        || Objects.equals(
+                                girisYapanKullanici.getId(),
+                                cuzdan.getKullanici().getId()
+                        ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Cuzdan> tumunuGetir() {
+        requireGlobalReadAccess();
+        return super.tumunuGetir();
+    }
+
+    @Override
     public Cuzdan cuzdanEkle(
             Long kullaniciId,
-            CuzdanEkleRequest request
+            CuzdanEkleRequest request,
+            String girisCuzdanAdresi
     ) {
+
+        if (girisCuzdanAdresi == null || girisCuzdanAdresi.isBlank()) {
+            throw new AccessDeniedException(
+                    "Giriş yapan cüzdan adresi bulunamadı."
+            );
+        }
+
+        Cuzdan girisCuzdani = cuzdanRepository
+                .findByCuzdanAdresiIgnoreCase(girisCuzdanAdresi)
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Giriş yapan cüzdan sistemde bulunamadı."
+                ));
+
+        Kullanici girisYapanKullanici = girisCuzdani.getKullanici();
+
+        if (girisYapanKullanici == null
+                || girisYapanKullanici.getHesapDurumu()
+                != HesapDurumu.AKTIF) {
+            throw new AccessDeniedException(
+                    "Aktif bir kullanıcı hesabı gereklidir."
+            );
+        }
+
+        if (girisCuzdani.getDurum() != CuzdanDurumu.DOGRULANDI) {
+            throw new AccessDeniedException(
+                    "Cüzdan eklemek için giriş cüzdanı doğrulanmış olmalıdır."
+            );
+        }
+
+        if (girisYapanKullanici.getRol() == null) {
+            throw new AccessDeniedException(
+                    "Giriş yapan kullanıcının rolü tanımlanmamış."
+            );
+        }
+
+        if (girisYapanKullanici.getRol() == KullaniciRol.DENETCI) {
+            throw new AccessDeniedException(
+                    "Denetci rolu cuzdan kaydi olusturamaz."
+            );
+        }
+
+        if (girisYapanKullanici.getRol() != KullaniciRol.SISTEM_YONETICISI
+                && !Objects.equals(
+                        girisYapanKullanici.getId(),
+                        kullaniciId
+                )) {
+            throw new AccessDeniedException(
+                    "Yalnızca kendi hesabınıza cüzdan ekleyebilirsiniz."
+            );
+        }
 
         Kullanici kullanici = kullaniciRepository.findById(kullaniciId)
                 .orElseThrow(() ->
@@ -91,18 +166,26 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
     @Override
     @Transactional(readOnly = true)
     public boolean cuzdanAdresiKayitliMi(String cuzdanAdresi) {
+        requireGlobalReadAccess();
         return cuzdanRepository.existsByCuzdanAdresiIgnoreCase(cuzdanAdresi);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<Cuzdan> adreseGoreBul(String cuzdanAdresi) {
-        return cuzdanRepository.findByCuzdanAdresiIgnoreCase(cuzdanAdresi);
+        Kullanici girisYapanKullanici = authenticatedUser();
+        return cuzdanRepository.findByCuzdanAdresiIgnoreCase(cuzdanAdresi)
+                .filter(cuzdan -> canReadAllWallets(girisYapanKullanici)
+                        || Objects.equals(
+                                girisYapanKullanici.getId(),
+                                cuzdan.getKullanici().getId()
+                        ));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Cuzdan> kullaniciIdIleGetir(Long kullaniciId) {
+        requireUserOrGlobalAccess(kullaniciId);
         return cuzdanRepository.findByKullanici_Id(kullaniciId);
     }
 
@@ -112,6 +195,7 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
             Long kullaniciId,
             CuzdanDurumu durum
     ) {
+        requireUserOrGlobalAccess(kullaniciId);
         return cuzdanRepository.findByKullanici_IdAndDurum(
                 kullaniciId,
                 durum
@@ -124,6 +208,7 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
             CuzdanDurumu durum,
             Pageable pageable
     ) {
+        requireGlobalReadAccess();
         return cuzdanRepository.findByDurum(durum, pageable);
     }
 
@@ -133,6 +218,7 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
             String agAdi,
             Pageable pageable
     ) {
+        requireGlobalReadAccess();
         return cuzdanRepository.findByAgAdiIgnoreCase(agAdi, pageable);
     }
 
@@ -142,6 +228,7 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
             Long kullaniciId,
             CuzdanDurumu durum
     ) {
+        requireUserOrGlobalAccess(kullaniciId);
         return cuzdanRepository.existsByKullanici_IdAndDurum(
                 kullaniciId,
                 durum
@@ -151,6 +238,7 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
     @Override
     @Transactional(readOnly = true)
     public Page<Cuzdan> dogrulanmisCuzdanlar(Pageable pageable) {
+        requireGlobalReadAccess();
         return cuzdanRepository.findByDurum(
                 CuzdanDurumu.DOGRULANDI,
                 pageable
@@ -160,12 +248,14 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
     @Override
     @Transactional(readOnly = true)
     public long kullaniciCuzdanSayisi(Long kullaniciId) {
+        requireUserOrGlobalAccess(kullaniciId);
         return cuzdanRepository.countByKullanici_Id(kullaniciId);
     }
 
     @Override
     @Transactional(readOnly = true)
     public long agCuzdanSayisi(String agAdi) {
+        requireGlobalReadAccess();
         return cuzdanRepository.countByAgAdiIgnoreCase(agAdi);
     }
 
@@ -175,7 +265,63 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
             String adres,
             String agAdi
     ) {
-        return cuzdanRepository.adresVeAgIleBul(adres, agAdi);
+        Kullanici girisYapanKullanici = authenticatedUser();
+        return cuzdanRepository.adresVeAgIleBul(adres, agAdi)
+                .filter(cuzdan -> canReadAllWallets(girisYapanKullanici)
+                        || Objects.equals(
+                                girisYapanKullanici.getId(),
+                                cuzdan.getKullanici().getId()
+                        ));
+    }
+
+    private Kullanici authenticatedUser() {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof String walletAddress)
+                || walletAddress.isBlank()) {
+            throw new AccessDeniedException("Kimliği doğrulanmış cüzdan gereklidir.");
+        }
+
+        Cuzdan girisCuzdani = cuzdanRepository
+                .findByCuzdanAdresiIgnoreCase(walletAddress)
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Giriş yapan cüzdan sistemde bulunamadı."
+                ));
+        Kullanici kullanici = girisCuzdani.getKullanici();
+        if (girisCuzdani.getDurum() != CuzdanDurumu.DOGRULANDI
+                || kullanici == null
+                || kullanici.getHesapDurumu() != HesapDurumu.AKTIF
+                || kullanici.getRol() == null) {
+            throw new AccessDeniedException(
+                    "Aktif hesabı olan doğrulanmış bir cüzdan gereklidir."
+            );
+        }
+        return kullanici;
+    }
+
+    private void requireGlobalReadAccess() {
+        if (!canReadAllWallets(authenticatedUser())) {
+            throw new AccessDeniedException(
+                    "Tüm cüzdanları görüntüleme yetkiniz bulunmamaktadır."
+            );
+        }
+    }
+
+    private void requireUserOrGlobalAccess(Long kullaniciId) {
+        Kullanici girisYapanKullanici = authenticatedUser();
+        if (!canReadAllWallets(girisYapanKullanici)
+                && !Objects.equals(girisYapanKullanici.getId(), kullaniciId)) {
+            throw new AccessDeniedException(
+                    "Yalnızca kendi cüzdanlarınızı görüntüleyebilirsiniz."
+            );
+        }
+    }
+
+    private boolean canReadAllWallets(Kullanici kullanici) {
+        return kullanici.getRol() == KullaniciRol.SISTEM_YONETICISI
+                || kullanici.getRol() == KullaniciRol.DENETCI;
     }
 
     @Override
@@ -207,6 +353,21 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
                                 "Cüzdan bulunamadı."
                         )
                 );
+
+        if (cuzdan.getDurum() == CuzdanDurumu.IPTAL) {
+            throw new IllegalArgumentException(
+                    "İptal edilmiş cüzdan doğrulanamaz."
+            );
+        }
+
+        Kullanici kullanici = cuzdan.getKullanici();
+
+        if (kullanici == null
+                || kullanici.getHesapDurumu() != HesapDurumu.AKTIF) {
+            throw new IllegalArgumentException(
+                    "Aktif kullanıcı hesabı gereklidir."
+            );
+        }
 
         byte[] rastgeleByte = new byte[16];
         secureRandom.nextBytes(rastgeleByte);
@@ -240,6 +401,21 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
                         )
                 );
 
+        if (cuzdan.getDurum() == CuzdanDurumu.IPTAL) {
+            throw new IllegalArgumentException(
+                    "İptal edilmiş cüzdan doğrulanamaz."
+            );
+        }
+
+        Kullanici kullanici = cuzdan.getKullanici();
+
+        if (kullanici == null
+                || kullanici.getHesapDurumu() != HesapDurumu.AKTIF) {
+            throw new IllegalArgumentException(
+                    "Aktif kullanıcı hesabı gereklidir."
+            );
+        }
+
         if (cuzdan.getNonce() == null ||
                 cuzdan.getNonceOlusturmaTarihi() == null) {
             throw new IllegalArgumentException(
@@ -255,9 +431,9 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
             );
         }
 
-        if (!imzalananMesaj.contains(cuzdan.getNonce())) {
+        if (!cuzdan.getNonce().equals(imzalananMesaj)) {
             throw new IllegalArgumentException(
-                    "İmzalanan mesaj geçerli nonce içermiyor."
+                    "İmzalanan mesaj kayıtlı nonce ile eşleşmiyor."
             );
         }
 
@@ -325,11 +501,10 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
 
             cuzdanRepository.save(cuzdan);
 
-            KullaniciRol rol = cuzdan.getKullanici() != null
-                    ? cuzdan.getKullanici().getRol()
-                    : KullaniciRol.BAGISCI;
-
-            return jwtService.generateToken(cuzdan.getCuzdanAdresi(), rol);
+            return jwtService.generateToken(
+                    cuzdan.getCuzdanAdresi(),
+                    kullanici.getRol()
+            );
 
         } catch (IllegalArgumentException e) {
             throw e;

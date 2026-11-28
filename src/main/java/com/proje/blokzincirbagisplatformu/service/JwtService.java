@@ -23,60 +23,83 @@ public class JwtService {
     @Value("${jwt.expiration}")
     private long expiration;
 
-    // Cüzdan adresi ve gerçek kullanıcı rolünü içeren JWT üretir.
     public String generateToken(String walletAddress, KullaniciRol rol) {
 
+        if (walletAddress == null || walletAddress.isBlank()) {
+            throw new IllegalArgumentException("Cüzdan adresi boş olamaz.");
+        }
+
+        if (rol == null) {
+            throw new IllegalArgumentException("Kullanıcı rolü boş olamaz.");
+        }
+
+        if (expiration <= 0) {
+            throw new IllegalStateException("JWT geçerlilik süresi pozitif olmalıdır.");
+        }
+
         Date simdikiZaman = new Date();
-        Date bitisZamani = new Date(
-                simdikiZaman.getTime() + expiration
-        );
+        Date bitisZamani = new Date(simdikiZaman.getTime() + expiration);
 
         SecretKey key = anahtarOlustur();
 
-        var builder = Jwts.builder()
+        return Jwts.builder()
                 .subject(walletAddress)
+                .claim(ROL_CLAIM, rol.name())
                 .issuedAt(simdikiZaman)
                 .expiration(bitisZamani)
-                .signWith(key);
-
-        if (rol != null) {
-            builder.claim(ROL_CLAIM, rol.name());
-        }
-
-        return builder.compact();
-    }
-
-    // Geriye dönük uyumluluk: rol belirtilmezse varsayılan çağrı.
-    public String generateToken(String walletAddress) {
-        return generateToken(walletAddress, KullaniciRol.BAGISCI);
+                .signWith(key)
+                .compact();
     }
 
     public String tokenIleCuzdanAdresiGetir(String token) {
         return claimsGetir(token).getSubject();
     }
 
-    // Token içerisindeki rol claim'ini okur.
     public KullaniciRol tokenIleRolGetir(String token) {
         try {
             String rolAdi = claimsGetir(token).get(ROL_CLAIM, String.class);
-            if (rolAdi != null && !rolAdi.isBlank()) {
-                return KullaniciRol.valueOf(rolAdi);
+
+            if (rolAdi == null || rolAdi.isBlank()) {
+                return null;
             }
-        } catch (Exception ignored) {
+
+            return KullaniciRol.valueOf(rolAdi);
+
+        } catch (Exception e) {
+            return null;
         }
-        return null;
     }
 
     public boolean tokenGecerliMi(String token) {
         try {
-            tokenIleCuzdanAdresiGetir(token);
+            Claims claims = claimsGetir(token);
+
+            String walletAddress = claims.getSubject();
+            String rolAdi = claims.get(ROL_CLAIM, String.class);
+
+            if (walletAddress == null || walletAddress.isBlank()) {
+                return false;
+            }
+
+            if (rolAdi == null || rolAdi.isBlank()) {
+                return false;
+            }
+
+            KullaniciRol.valueOf(rolAdi);
+
             return true;
+
         } catch (Exception e) {
             return false;
         }
     }
 
     private Claims claimsGetir(String token) {
+
+        if (token == null || token.isBlank()) {
+            throw new IllegalArgumentException("JWT token boş olamaz.");
+        }
+
         return Jwts.parser()
                 .verifyWith(anahtarOlustur())
                 .build()
@@ -85,8 +108,19 @@ public class JwtService {
     }
 
     private SecretKey anahtarOlustur() {
-        return Keys.hmacShaKeyFor(
-                secretKey.getBytes(StandardCharsets.UTF_8)
-        );
+
+        if (secretKey == null || secretKey.isBlank()) {
+            throw new IllegalStateException("JWT secret tanımlanmamış.");
+        }
+
+        byte[] keyBytes = secretKey.getBytes(StandardCharsets.UTF_8);
+
+        if (keyBytes.length < 32) {
+            throw new IllegalStateException(
+                    "JWT secret en az 32 byte uzunluğunda olmalıdır."
+            );
+        }
+
+        return Keys.hmacShaKeyFor(keyBytes);
     }
 }

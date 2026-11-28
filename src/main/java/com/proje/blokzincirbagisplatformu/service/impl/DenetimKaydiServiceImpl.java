@@ -119,4 +119,24 @@ public class DenetimKaydiServiceImpl extends TemelServiceImpl<DenetimKaydi>
 
         return denetimKaydiRepository.save(kayit);
     }
+
+    @Override
+    public DenetimKaydi kayitOlusturBirKez(
+            Long kullaniciId,
+            String islemTuru,
+            String varlikTuru,
+            Long varlikId,
+            String eskiDeger,
+            String yeniDeger,
+            String ipAdresi,
+            String olayAnahtari) {
+        return denetimKaydiRepository.findByOlayAnahtari(olayAnahtari)
+                .orElseGet(() -> {
+                    DenetimKaydi kayit = kayitOlustur(
+                            kullaniciId, islemTuru, varlikTuru,
+                            varlikId, eskiDeger, yeniDeger, ipAdresi);
+                    kayit.setOlayAnahtari(olayAnahtari);
+                    return denetimKaydiRepository.save(kayit);
+                });
+    }
 }

@@ -54,6 +54,9 @@ public class BlockchainIslem {
 
     private Long blokNumarasi;
 
+    @Column(length = 66)
+    private String blokHash;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime olusturmaTarihi;
 

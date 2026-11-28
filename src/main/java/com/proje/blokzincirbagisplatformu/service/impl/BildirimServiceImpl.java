@@ -175,7 +175,8 @@ public class BildirimServiceImpl extends TemelServiceImpl<Bildirim>
 
     // 11. Bildirimi okundu olarak işaretle
     @Override
-    public BildirimResponse okunduIsaretle(Long bildirimId) {
+    public BildirimResponse okunduIsaretle(
+            Long bildirimId, Long kullaniciId) {
 
         Bildirim bildirim = bildirimRepository.findById(bildirimId)
                 .orElseThrow(() ->
@@ -183,6 +184,10 @@ public class BildirimServiceImpl extends TemelServiceImpl<Bildirim>
                                 "Bildirim", bildirimId
                         )
                 );
+        if (!bildirim.getKullanici().getId().equals(kullaniciId)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Bu bildirim size ait değil.");
+        }
 
         bildirim.setDurum(BildirimDurumu.OKUNDU);
         bildirim.setOkunmaTarihi(LocalDateTime.now());
@@ -216,5 +221,21 @@ public class BildirimServiceImpl extends TemelServiceImpl<Bildirim>
         bildirim.setKullanici(kullanici);
 
         return bildirimRepository.save(bildirim);
+    }
+
+    @Override
+    public Bildirim bildirimOlusturBirKez(
+            Long kullaniciId,
+            String baslik,
+            String mesaj,
+            BildirimTuru bildirimTuru,
+            String olayAnahtari) {
+        return bildirimRepository.findByOlayAnahtari(olayAnahtari)
+                .orElseGet(() -> {
+                    Bildirim bildirim = bildirimOlustur(
+                            kullaniciId, baslik, mesaj, bildirimTuru);
+                    bildirim.setOlayAnahtari(olayAnahtari);
+                    return bildirimRepository.save(bildirim);
+                });
     }
 }

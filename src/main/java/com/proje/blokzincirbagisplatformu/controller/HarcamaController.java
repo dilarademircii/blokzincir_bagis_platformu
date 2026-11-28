@@ -82,12 +82,23 @@ public class HarcamaController {
                 .body(response);
     }
 
+    @PatchMapping("/{id}/gerceklesti")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI')")
+    public ResponseEntity<HarcamaResponse> gerceklesmisOlarakIsaretle(
+            @PathVariable Long id,
+            @AuthenticationPrincipal String cuzdanAdresi) {
+        return ResponseEntity.ok(harcamaMapper.entityToResponse(
+                harcamaService.gerceklesmisOlarakIsaretle(
+                        id, cuzdanAdresi)));
+    }
+
     // Harcama detayını getirme
     @GetMapping("/{id}")
     public ResponseEntity<HarcamaResponse> harcamaDetayiniGetir(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @AuthenticationPrincipal String cuzdanAdresi) {
 
-        Harcama harcama = harcamaService.detayliGetir(id)
+        Harcama harcama = harcamaService.detayliGetir(id, cuzdanAdresi)
                 .orElseThrow(() ->
                         new RuntimeException(
                                 "Harcama bulunamadı: " + id
@@ -104,12 +115,14 @@ public class HarcamaController {
     public ResponseEntity<Page<HarcamaResponse>> kampanyaHarcamalariniGetir(
             @PathVariable Long kampanyaId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            @AuthenticationPrincipal String cuzdanAdresi) {
 
         Pageable pageable = sayfalamaOlustur(page, size);
 
         Page<HarcamaResponse> response =
-                harcamaService.kampanyaIdIleGetir(kampanyaId, pageable)
+                harcamaService.kampanyaIdIleGetir(
+                                kampanyaId, pageable, cuzdanAdresi)
                         .map(harcamaMapper::entityToResponse);
 
         return ResponseEntity.ok(response);
@@ -117,6 +130,7 @@ public class HarcamaController {
 
     // Kullanıcıya göre harcamaları listeleme
     @GetMapping("/kullanici/{kullaniciId}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaResponse>> kullaniciHarcamalariniGetir(
             @PathVariable Long kullaniciId,
             @RequestParam(defaultValue = "0") int page,
@@ -133,6 +147,7 @@ public class HarcamaController {
 
     // Tedarikçiye göre harcamaları listeleme
     @GetMapping("/tedarikci/{tedarikciId}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaResponse>> tedarikciHarcamalariniGetir(
             @PathVariable Long tedarikciId,
             @RequestParam(defaultValue = "0") int page,
@@ -149,6 +164,7 @@ public class HarcamaController {
 
     // Duruma göre harcamaları listeleme
     @GetMapping("/durum/{durum}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaResponse>> durumaGoreHarcamalariGetir(
             @PathVariable HarcamaDurumu durum,
             @RequestParam(defaultValue = "0") int page,
@@ -169,13 +185,14 @@ public class HarcamaController {
             @PathVariable Long kampanyaId,
             @PathVariable HarcamaDurumu durum,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            @AuthenticationPrincipal String cuzdanAdresi) {
 
         Pageable pageable = sayfalamaOlustur(page, size);
 
         Page<HarcamaResponse> response =
                 harcamaService.kampanyaVeDurumaGoreGetir(
-                        kampanyaId, durum, pageable
+                        kampanyaId, durum, pageable, cuzdanAdresi
                 ).map(harcamaMapper::entityToResponse);
 
         return ResponseEntity.ok(response);
@@ -183,6 +200,7 @@ public class HarcamaController {
 
     // Belirli tutar ve üzerindeki harcamaları listeleme
     @GetMapping("/tutar")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaResponse>> tutarinUzerindekiler(
             @RequestParam BigDecimal tutar,
             @RequestParam(defaultValue = "0") int page,
@@ -199,6 +217,7 @@ public class HarcamaController {
 
     // Tarih aralığına göre harcamaları listeleme
     @GetMapping("/tarih-araligi")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaResponse>> tarihAraliginaGoreGetir(
             @RequestParam
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
@@ -229,6 +248,7 @@ public class HarcamaController {
 
     // Gerçekleşmiş harcamaları listeleme
     @GetMapping("/gerceklesmis")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaResponse>> gerceklesmisHarcamalariGetir(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
@@ -244,6 +264,7 @@ public class HarcamaController {
 
     // Gerçekleşmemiş harcamaları listeleme
     @GetMapping("/gerceklesmemis")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaResponse>> gerceklesmemisHarcamalariGetir(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
@@ -262,10 +283,11 @@ public class HarcamaController {
     public ResponseEntity<BigDecimal> kampanyaToplamHarcama(
             @PathVariable Long kampanyaId,
             @RequestParam HarcamaDurumu durum,
-            @RequestParam String paraBirimi) {
+            @RequestParam String paraBirimi,
+            @AuthenticationPrincipal String cuzdanAdresi) {
 
         BigDecimal toplam = harcamaService.kampanyaToplamHarcama(
-                kampanyaId, durum, paraBirimi
+                kampanyaId, durum, paraBirimi, cuzdanAdresi
         );
 
         return ResponseEntity.ok(toplam);
@@ -275,10 +297,11 @@ public class HarcamaController {
     @GetMapping("/kampanya/{kampanyaId}/sayi")
     public ResponseEntity<Long> kampanyaHarcamaSayisi(
             @PathVariable Long kampanyaId,
-            @RequestParam HarcamaDurumu durum) {
+            @RequestParam HarcamaDurumu durum,
+            @AuthenticationPrincipal String cuzdanAdresi) {
 
         long sayi = harcamaService.kampanyaDurumluHarcamaSayisi(
-                kampanyaId, durum
+                kampanyaId, durum, cuzdanAdresi
         );
 
         return ResponseEntity.ok(sayi);
@@ -286,6 +309,7 @@ public class HarcamaController {
 
     // Harcamalarda başlık ve açıklamaya göre arama
     @GetMapping("/arama")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaResponse>> harcamaAra(
             @RequestParam String arama,
             @RequestParam(defaultValue = "0") int page,
@@ -302,6 +326,7 @@ public class HarcamaController {
 
     // Kanıt belgeli harcamaları listeleme
     @GetMapping("/kanit-belgeli")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaResponse>> kanitBelgeliHarcamalariGetir(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
@@ -317,6 +342,7 @@ public class HarcamaController {
 
     // Kanıt belgesiz harcamaları listeleme
     @GetMapping("/kanit-belgesiz")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaResponse>> kanitBelgesizHarcamalariGetir(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {

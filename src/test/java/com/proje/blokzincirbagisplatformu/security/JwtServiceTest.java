@@ -1,58 +1,129 @@
-package com.proje.blokzincirbagisplatformu.security;
+
+package com.proje.blokzincirbagisplatformu.service;
 
 import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
-import com.proje.blokzincirbagisplatformu.service.JwtService;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class JwtServiceTest {
 
     private JwtService jwtService;
-    private final String secretKey = "bu-test-icin-cok-guvenli-ve-en-az-256-bit-uzunlugunda-bir-anahtar-degeridir";
-    private final long expiration = 3600000; // 1 saat
-    private final String testWallet = "0x71C84057889163b53cb1c1d8557b774618e88888";
+
+    private final String secretKey =
+            "bu-test-icin-cok-guvenli-ve-en-az-256-bit-uzunlugunda-bir-anahtar-degeridir";
+
+    private final long expiration = 3600000;
+
+    private final String testWallet =
+            "0x71C84057889163b53cb1c1d8557b774618e88888";
 
     @BeforeEach
     void setUp() {
+
         jwtService = new JwtService();
-        ReflectionTestUtils.setField(jwtService, "secretKey", secretKey);
-        ReflectionTestUtils.setField(jwtService, "expiration", expiration);
+
+        ReflectionTestUtils.setField(
+                jwtService,
+                "secretKey",
+                secretKey
+        );
+
+        ReflectionTestUtils.setField(
+                jwtService,
+                "expiration",
+                expiration
+        );
     }
 
     @Test
-    @DisplayName("Token üretildiğinde subject cüzdan adresi ve claim rol doğru olmalıdır")
+    @DisplayName("JWT üretildiğinde cüzdan adresi ve rol doğru olmalıdır")
     void generateToken_ShouldContainWalletAddressAndRole() {
-        String token = jwtService.generateToken(testWallet, KullaniciRol.SISTEM_YONETICISI);
+
+        String token = jwtService.generateToken(
+                testWallet,
+                KullaniciRol.SISTEM_YONETICISI
+        );
 
         assertNotNull(token);
         assertTrue(jwtService.tokenGecerliMi(token));
 
-        String walletAddress = jwtService.tokenIleCuzdanAdresiGetir(token);
-        assertEquals(testWallet, walletAddress);
+        assertEquals(
+                testWallet,
+                jwtService.tokenIleCuzdanAdresiGetir(token)
+        );
 
-        KullaniciRol rol = jwtService.tokenIleRolGetir(token);
-        assertEquals(KullaniciRol.SISTEM_YONETICISI, rol);
+        assertEquals(
+                KullaniciRol.SISTEM_YONETICISI,
+                jwtService.tokenIleRolGetir(token)
+        );
     }
 
     @Test
-    @DisplayName("Varsayılan token üretiminde BAGISCI rolü atanmalıdır")
-    void generateToken_DefaultRole_ShouldBeBagisci() {
-        String token = jwtService.generateToken(testWallet);
+    @DisplayName("Rol belirtilmeden JWT üretilmemelidir")
+    void generateToken_NullRole_ShouldThrowException() {
 
-        assertNotNull(token);
-        assertTrue(jwtService.tokenGecerliMi(token));
-
-        KullaniciRol rol = jwtService.tokenIleRolGetir(token);
-        assertEquals(KullaniciRol.BAGISCI, rol);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> jwtService.generateToken(testWallet, null)
+        );
     }
 
     @Test
-    @DisplayName("Geçersiz token gönderildiğinde tokenGecerliMi false dönmelidir")
+    @DisplayName("Boş cüzdan adresiyle JWT üretilmemelidir")
+    void generateToken_BlankWallet_ShouldThrowException() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> jwtService.generateToken(
+                        " ",
+                        KullaniciRol.BAGISCI
+                )
+        );
+    }
+
+    @Test
+    @DisplayName("Rol claim'i bulunmayan token geçersiz olmalıdır")
+    void tokenGecerliMi_TokenWithoutRole_ShouldReturnFalse() {
+
+        Date now = new Date();
+
+        String token = Jwts.builder()
+                .subject(testWallet)
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + expiration))
+                .signWith(
+                        Keys.hmacShaKeyFor(
+                                secretKey.getBytes(StandardCharsets.UTF_8)
+                        )
+                )
+                .compact();
+
+        assertFalse(jwtService.tokenGecerliMi(token));
+        assertNull(jwtService.tokenIleRolGetir(token));
+    }
+
+    @Test
+    @DisplayName("Geçersiz token gönderildiğinde false dönmelidir")
     void tokenGecerliMi_InvalidToken_ShouldReturnFalse() {
-        assertFalse(jwtService.tokenGecerliMi("gecersiz.token.degeri"));
+
+        assertFalse(
+                jwtService.tokenGecerliMi("gecersiz.token.degeri")
+        );
+    }
+
+    @Test
+    @DisplayName("Boş token geçersiz olmalıdır")
+    void tokenGecerliMi_EmptyToken_ShouldReturnFalse() {
+
+        assertFalse(jwtService.tokenGecerliMi(""));
     }
 }

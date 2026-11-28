@@ -17,6 +17,7 @@ import com.proje.blokzincirbagisplatformu.repository.KullaniciRepository;
 import com.proje.blokzincirbagisplatformu.service.BagisService;
 import com.proje.blokzincirbagisplatformu.service.BagisSozlesmesiService;
 import com.proje.blokzincirbagisplatformu.service.BildirimService;
+import com.proje.blokzincirbagisplatformu.service.DenetimKaydiService;
 
 import jakarta.transaction.Transactional;
 
@@ -25,7 +26,9 @@ import org.slf4j.LoggerFactory;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -39,6 +42,8 @@ import org.web3j.abi.datatypes.Function;
 import org.web3j.abi.datatypes.Type;
 import org.web3j.abi.datatypes.generated.Uint256;
 import org.web3j.protocol.Web3j;
+import org.web3j.protocol.core.DefaultBlockParameter;
+import org.web3j.protocol.core.methods.response.EthBlock;
 import org.web3j.protocol.core.methods.response.Log;
 import org.web3j.protocol.core.methods.response.Transaction;
 import org.web3j.protocol.core.methods.response.TransactionReceipt;
@@ -71,9 +76,13 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
     private final KullaniciRepository kullaniciRepository;
     private final CuzdanRepository cuzdanRepository;
     private final BildirimService bildirimService;
+    private final DenetimKaydiService denetimKaydiService;
     private final BagisSozlesmesiService bagisSozlesmesiService;
     private final BlockchainIslemRepository blockchainIslemRepository;
     private final Web3j web3j;
+
+    @Value("${blockchain.confirmations:12}")
+    private int gerekliOnaySayisi;
 
     // Solidity sözleşmesindeki BagisYapildi event tanımı
     private static final Event BAGIS_YAPILDI_EVENT = new Event(
@@ -92,6 +101,7 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
             KullaniciRepository kullaniciRepository,
             CuzdanRepository cuzdanRepository,
             BildirimService bildirimService,
+            DenetimKaydiService denetimKaydiService,
             BagisSozlesmesiService bagisSozlesmesiService,
             BlockchainIslemRepository blockchainIslemRepository,
             Web3j web3j
@@ -102,6 +112,7 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
         this.kullaniciRepository = kullaniciRepository;
         this.cuzdanRepository = cuzdanRepository;
         this.bildirimService = bildirimService;
+        this.denetimKaydiService = denetimKaydiService;
         this.bagisSozlesmesiService = bagisSozlesmesiService;
         this.blockchainIslemRepository = blockchainIslemRepository;
         this.web3j = web3j;
@@ -142,6 +153,12 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
                     "Aktif olmayan hesaplar bağış yapamaz."
+            );
+        }
+        if (bagisci.getRol() != KullaniciRol.BAGISCI) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Yalnızca bağışçı hesapları bağış yapabilir."
             );
         }
 
@@ -198,12 +215,22 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
         bagis.setDurum(BagisDurumu.BEKLEMEDE);
 
         Bagis kaydedilenBagis = bagisRepository.save(bagis);
+        denetimKaydiService.kayitOlusturBirKez(
+                bagisci.getId(),
+                "BAGIS_OLUSTURULDU",
+                "Bagis",
+                kaydedilenBagis.getId(),
+                null,
+                BagisDurumu.BEKLEMEDE.name(),
+                null,
+                "BAGIS_OLUSTURULDU:" + kaydedilenBagis.getId());
 
-        bildirimService.bildirimOlustur(
+        bildirimService.bildirimOlusturBirKez(
                 bagisci.getId(),
                 "Bağış Talebiniz Alındı",
                 "Bağış talebiniz oluşturuldu. Sepolia blockchain ağı üzerinde doğrulanması bekleniyor.",
-                BildirimTuru.BAGIS
+                BildirimTuru.BAGIS,
+                "BAGIS_OLUSTURULDU:" + kaydedilenBagis.getId()
         );
 
         return bagisRepository.findById(kaydedilenBagis.getId())
@@ -263,16 +290,18 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
             // 4. Daha önce kullanılmış transaction hash kontrolü
             Optional<BlockchainIslem> mevcutIslem =
                     blockchainIslemRepository.findByTransactionHash(transactionHash);
+            BlockchainIslem yenidenKullanilacakIslem = null;
 
             if (mevcutIslem.isPresent()) {
 
                 BlockchainIslem islem = mevcutIslem.get();
+                boolean ayniBagis = islem.getIslemTuru() == BlockchainIslemTuru.BAGIS
+                        && islem.getBagis() != null
+                        && islem.getBagis().getId().equals(bagisId);
 
                 // Aynı hash aynı bağış için daha önce doğrulanmışsa
                 // tekrar işlem yapmak yerine mevcut başarılı kaydı döndür.
-                if (islem.getIslemTuru() == BlockchainIslemTuru.BAGIS
-                        && islem.getBagis() != null
-                        && islem.getBagis().getId().equals(bagisId)
+                if (ayniBagis
                         && islem.getDurum() == BlockchainIslemDurumu.ONAYLANDI
                         && bagis.getDurum() == BagisDurumu.BASARILI) {
 
@@ -285,10 +314,14 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
                     return bagis;
                 }
 
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
+                if (ayniBagis && bagis.getDurum() == BagisDurumu.BEKLEMEDE) {
+                    yenidenKullanilacakIslem = islem;
+                } else {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
                         "Bu transaction hash daha önce başka bir işlem için kullanılmış veya bağış kaydıyla tutarsız."
-                );
+                    );
+                }
             }
 
             // 5. Bağış durum kontrolü
@@ -349,6 +382,14 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Blockchain blok numarası alınamadı."
+                );
+            }
+
+            if (makbuz.getBlockHash() == null
+                    || makbuz.getBlockHash().isBlank()) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_GATEWAY,
+                        "Blockchain block hash is unavailable."
                 );
             }
 
@@ -469,10 +510,44 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
             );
 
             // 15. Blockchain işlem kaydını oluştur
-            BlockchainIslem blockchainIslem = new BlockchainIslem();
+            BigInteger sonBlok = web3j.ethBlockNumber()
+                    .send()
+                    .getBlockNumber();
+            EthBlock.Block canonicalBlok = web3j.ethGetBlockByNumber(
+                            DefaultBlockParameter.valueOf(
+                                    makbuz.getBlockNumber()
+                            ),
+                            false
+                    )
+                    .send()
+                    .getBlock();
+            String canonicalBlokHash = canonicalBlok == null
+                    ? null
+                    : canonicalBlok.getHash();
+            if (canonicalBlokHash == null
+                    || !canonicalBlokHash.equalsIgnoreCase(
+                            makbuz.getBlockHash()
+                    )) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Blockchain transaction block is not canonical."
+                );
+            }
+
+            BigInteger onaySayisi = sonBlok
+                    .subtract(makbuz.getBlockNumber())
+                    .add(BigInteger.ONE);
+            boolean yeterliOnay = onaySayisi.compareTo(
+                    BigInteger.valueOf(gerekliOnaySayisi)
+            ) >= 0;
+            BlockchainIslem blockchainIslem = yenidenKullanilacakIslem == null
+                    ? new BlockchainIslem()
+                    : yenidenKullanilacakIslem;
 
             blockchainIslem.setIslemTuru(BlockchainIslemTuru.BAGIS);
-            blockchainIslem.setDurum(BlockchainIslemDurumu.ONAYLANDI);
+            blockchainIslem.setDurum(yeterliOnay
+                    ? BlockchainIslemDurumu.ONAYLANDI
+                    : BlockchainIslemDurumu.BEKLEMEDE);
             blockchainIslem.setTransactionHash(transactionHash);
             blockchainIslem.setChainId(agId.longValue());
             blockchainIslem.setTutar(bagis.getTutar());
@@ -482,22 +557,45 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
             blockchainIslem.setBlokNumarasi(
                     makbuz.getBlockNumber().longValue()
             );
-            blockchainIslem.setOnaylanmaTarihi(LocalDateTime.now());
+            blockchainIslem.setBlokHash(makbuz.getBlockHash());
+            blockchainIslem.setOnaylanmaTarihi(
+                    yeterliOnay ? LocalDateTime.now() : null
+            );
 
             blockchainIslemRepository.save(blockchainIslem);
 
             // 16. Blockchain doğrulaması başarılı olduğu için bağışı onayla.
-            bagis.setDurum(BagisDurumu.BASARILI);
+            bagis.setDurum(
+                    yeterliOnay ? BagisDurumu.BASARILI : BagisDurumu.BEKLEMEDE
+            );
 
             Bagis kaydedilenBagis = bagisRepository.save(bagis);
+            denetimKaydiService.kayitOlusturBirKez(
+                    bagis.getBagisci().getId(),
+                    yeterliOnay
+                            ? "BLOCKCHAIN_BAGIS_ONAYLANDI"
+                            : "BLOCKCHAIN_BAGIS_BEKLEMEDE",
+                    "Bagis",
+                    bagis.getId(),
+                    null,
+                    bagis.getDurum().name(),
+                    null,
+                    yeterliOnay
+                            ? "BLOCKCHAIN_BAGIS_ONAYLANDI:" + bagis.getId()
+                            : "BLOCKCHAIN_BAGIS_BEKLEMEDE:"
+                                    + bagis.getId() + ":" + transactionHash);
 
             // 17. Başarılı bağış bildirimi
-            bildirimService.bildirimOlustur(
+            if (yeterliOnay) {
+                bildirimService.bildirimOlusturBirKez(
                     bagis.getBagisci().getId(),
                     "Bağışınız Başarıyla Doğrulandı",
                     "Bağışınız Sepolia blockchain ağı üzerinde başarıyla onaylandı.",
-                    BildirimTuru.BAGIS
-            );
+                    BildirimTuru.BAGIS,
+                    "BAGIS_BASARILI:" + bagis.getId()
+                );
+                kampanyaHedefiniKontrolEt(bagis.getKampanya().getId());
+            }
 
             logger.info(
                     "Bağış başarıyla doğrulandı. Bağış ID: {}, Hash: {}",
@@ -690,7 +788,10 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public BigDecimal kampanyaToplamTutarGetir(
-            Long kampanyaId, BagisDurumu durum) {
+            Long kampanyaId,
+            BagisDurumu durum,
+            String cuzdanAdresi) {
+        kampanyaIstatistigineErisimiDogrula(kampanyaId, cuzdanAdresi);
         return bagisRepository.kampanyaBagisTutariGetir(
                 kampanyaId, durum);
     }
@@ -706,10 +807,7 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Optional<String> transactionHashGetir(Long bagisId) {
         return blockchainIslemRepository
-                .findFirstByBagis_IdAndDurumOrderByOnaylanmaTarihiDesc(
-                        bagisId,
-                        BlockchainIslemDurumu.ONAYLANDI
-                )
+                .findFirstByBagis_IdOrderByOlusturmaTarihiDesc(bagisId)
                 .map(BlockchainIslem::getTransactionHash);
     }
 
@@ -722,7 +820,10 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
 
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
-    public long kampanyaBagisSayisi(Long kampanyaId) {
+    public long kampanyaBagisSayisi(
+            Long kampanyaId,
+            String cuzdanAdresi) {
+        kampanyaIstatistigineErisimiDogrula(kampanyaId, cuzdanAdresi);
         return bagisRepository.countByKampanya_Id(kampanyaId);
     }
 
@@ -749,6 +850,171 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
                 cuzdan.getKullanici().getId(),
                 pageable
         );
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Optional<Bagis> erisilebilirBagisGetir(
+            Long bagisId,
+            String cuzdanAdresi) {
+        Optional<Bagis> found = bagisRepository.findById(bagisId);
+        if (found.isEmpty()) {
+            return found;
+        }
+        Kullanici reader = aktifKullaniciGetir(cuzdanAdresi);
+        Bagis bagis = found.get();
+        boolean owner = bagis.getBagisci().getId().equals(reader.getId());
+        boolean privileged = reader.getRol() == KullaniciRol.SISTEM_YONETICISI
+                || reader.getRol() == KullaniciRol.DENETCI;
+        boolean institutionManager =
+                reader.getRol() == KullaniciRol.KURUM_YONETICISI
+                        && reader.getKurum() != null
+                        && reader.getKurum().getId().equals(
+                        bagis.getKampanya().getKurum().getId());
+        if (!owner && !privileged && !institutionManager) {
+            throw new AccessDeniedException("Bu bağış kaydına erişim yetkiniz yok.");
+        }
+        return found;
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Page<Bagis> yetkiliKampanyaBagislariniGetir(
+            Long kampanyaId,
+            String cuzdanAdresi,
+            Pageable pageable) {
+        Kullanici reader = aktifKullaniciGetir(cuzdanAdresi);
+        Kampanya kampanya = kampanyaRepository.findById(kampanyaId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Kampanya", kampanyaId));
+        boolean privileged = reader.getRol() == KullaniciRol.SISTEM_YONETICISI
+                || reader.getRol() == KullaniciRol.DENETCI;
+        boolean institutionManager =
+                reader.getRol() == KullaniciRol.KURUM_YONETICISI
+                        && reader.getKurum() != null
+                        && reader.getKurum().getId().equals(
+                        kampanya.getKurum().getId());
+        if (!privileged && !institutionManager) {
+            throw new AccessDeniedException(
+                    "Kampanya bağışlarını inceleme yetkiniz yok.");
+        }
+        return bagisRepository.findByKampanya_Id(kampanyaId, pageable);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Page<Bagis> yetkiliDurumBagislariniGetir(
+            BagisDurumu durum,
+            String cuzdanAdresi,
+            Pageable pageable) {
+        Kullanici reader = aktifKullaniciGetir(cuzdanAdresi);
+        if (reader.getRol() != KullaniciRol.SISTEM_YONETICISI
+                && reader.getRol() != KullaniciRol.DENETCI) {
+            throw new AccessDeniedException(
+                    "Tüm bağışları listeleme yetkiniz yok.");
+        }
+        return bagisRepository.findByDurum(durum, pageable);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public BigDecimal yetkiliBagisciToplaminiGetir(
+            Long bagisciId,
+            BagisDurumu durum,
+            String cuzdanAdresi) {
+        Kullanici reader = aktifKullaniciGetir(cuzdanAdresi);
+        bagisciIstatistigineErisimiDogrula(bagisciId, reader);
+        return bagisRepository.toplamBagisTutariGetir(bagisciId, durum);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public long yetkiliBagisciSayisiniGetir(
+            Long bagisciId,
+            String cuzdanAdresi) {
+        Kullanici reader = aktifKullaniciGetir(cuzdanAdresi);
+        bagisciIstatistigineErisimiDogrula(bagisciId, reader);
+        return bagisRepository.countByBagisci_Id(bagisciId);
+    }
+
+    private Kullanici aktifKullaniciGetir(String cuzdanAdresi) {
+        Cuzdan cuzdan = cuzdanRepository
+                .findByCuzdanAdresiIgnoreCase(cuzdanAdresi)
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Cüzdan doğrulanamadı."));
+        Kullanici kullanici = cuzdan.getKullanici();
+        if (cuzdan.getDurum() != CuzdanDurumu.DOGRULANDI
+                || kullanici == null
+                || kullanici.getHesapDurumu() != HesapDurumu.AKTIF) {
+            throw new AccessDeniedException(
+                    "Aktif ve doğrulanmış kullanıcı hesabı gereklidir.");
+        }
+        return kullanici;
+    }
+
+    private void kampanyaHedefiniKontrolEt(Long kampanyaId) {
+        Kampanya kampanya = kampanyaRepository
+                .findByIdWithLock(kampanyaId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Kampanya", kampanyaId));
+        if (kampanya.getDurum() != KampanyaDurumu.AKTIF) {
+            return;
+        }
+        BigDecimal basariliBagisToplami =
+                bagisRepository.kampanyaBagisTutariGetir(
+                        kampanyaId, BagisDurumu.BASARILI);
+        if (basariliBagisToplami.compareTo(kampanya.getHedefTutar()) >= 0) {
+            kampanya.setDurum(KampanyaDurumu.TAMAMLANDI);
+            kampanyaRepository.save(kampanya);
+            kullaniciRepository.findByKurum_IdAndRol(
+                            kampanya.getKurum().getId(),
+                            KullaniciRol.KURUM_YONETICISI)
+                    .stream()
+                    .filter(k -> k.getHesapDurumu() == HesapDurumu.AKTIF)
+                    .forEach(k -> bildirimService.bildirimOlusturBirKez(
+                            k.getId(),
+                            "Kampanya hedefi tamamlandı",
+                            "Kampanya başarılı bağışlarla hedef tutarına ulaştı.",
+                            BildirimTuru.KAMPANYA,
+                            "KAMPANYA_HEDEFI:" + kampanyaId + ":"
+                                    + k.getId()));
+        }
+    }
+
+    private void kampanyaIstatistigineErisimiDogrula(
+            Long kampanyaId,
+            String cuzdanAdresi) {
+        Kampanya kampanya = kampanyaRepository.findById(kampanyaId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Kampanya", kampanyaId));
+        if (kampanya.getDurum() == KampanyaDurumu.AKTIF) {
+            return;
+        }
+
+        Kullanici reader = aktifKullaniciGetir(cuzdanAdresi);
+        boolean privileged = reader.getRol() == KullaniciRol.SISTEM_YONETICISI
+                || reader.getRol() == KullaniciRol.DENETCI;
+        boolean institutionManager =
+                reader.getRol() == KullaniciRol.KURUM_YONETICISI
+                        && reader.getKurum() != null
+                        && reader.getKurum().getId().equals(
+                        kampanya.getKurum().getId());
+        if (!privileged && !institutionManager) {
+            throw new AccessDeniedException(
+                    "Kampanya istatistiklerine erişim yetkiniz yok.");
+        }
+    }
+
+    private void bagisciIstatistigineErisimiDogrula(
+            Long bagisciId,
+            Kullanici reader) {
+        boolean self = reader.getId().equals(bagisciId);
+        boolean privileged = reader.getRol() == KullaniciRol.SISTEM_YONETICISI
+                || reader.getRol() == KullaniciRol.DENETCI;
+        if (!self && !privileged) {
+            throw new AccessDeniedException(
+                    "Başka bir kullanıcının bağış istatistiklerine erişemezsiniz.");
+        }
     }
 
     private Bagis bagisGetir(Long bagisId) {

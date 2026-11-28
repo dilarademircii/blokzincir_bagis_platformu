@@ -27,11 +27,13 @@ public interface TedarikciMapper {
     )
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "harcamalar", ignore = true)
+    @Mapping(target = "aktif", ignore = true)
     @Mapping(target = "olusturmaTarihi", ignore = true)
     void guncelleRequestToEntity(
             TedarikciGuncelleRequest request,
             @MappingTarget Tedarikci tedarikci
     );
 
+    @Mapping(target = "kurumId", source = "kurum.id")
     TedarikciResponse entityToResponse(Tedarikci tedarikci);
 }

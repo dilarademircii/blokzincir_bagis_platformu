@@ -12,6 +12,7 @@ public record TedarikciResponse(
         String telefon,
         String adres,
         String cuzdanAdresi,
+        Long kurumId,
         Boolean aktif,
         LocalDateTime olusturmaTarihi
 

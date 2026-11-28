@@ -36,6 +36,7 @@ public class HarcamaOnayController {
 
     // 1. Harcamaya ait tüm onayları getir.
     @GetMapping("/harcama/{harcamaId}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
     public ResponseEntity<List<HarcamaOnayResponse>> harcamaIdIleGetir(
             @PathVariable Long harcamaId
     ) {
@@ -46,6 +47,7 @@ public class HarcamaOnayController {
 
     // 2. Onaylayan kullanıcının kararlarını getir.
     @GetMapping("/kullanici/{kullaniciId}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaOnayResponse>> onaylayanIdIleGetir(
             @PathVariable Long kullaniciId,
             @RequestParam(defaultValue = "0") int page,
@@ -63,6 +65,7 @@ public class HarcamaOnayController {
 
     // 3. Karar türüne göre onayları getir.
     @GetMapping("/karar/{karar}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaOnayResponse>> kararIleGetir(
             @PathVariable OnayKarari karar,
             @RequestParam(defaultValue = "0") int page,
@@ -80,6 +83,7 @@ public class HarcamaOnayController {
 
     // 4. Harcama ve karar türüne göre getir.
     @GetMapping("/harcama/{harcamaId}/karar/{karar}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
     public ResponseEntity<List<HarcamaOnayResponse>> harcamaVeKararIleGetir(
             @PathVariable Long harcamaId,
             @PathVariable OnayKarari karar
@@ -94,6 +98,7 @@ public class HarcamaOnayController {
 
     // 5. Kullanıcı harcamayı daha önce değerlendirmiş mi?
     @GetMapping("/kontrol/degerlendirmis-mi")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Boolean> kullaniciHarcamayiDegerlendirmisMi(
             @RequestParam Long harcamaId,
             @RequestParam Long kullaniciId
@@ -108,6 +113,7 @@ public class HarcamaOnayController {
 
     // 6. Kullanıcı belirli bir kararı vermiş mi?
     @GetMapping("/kontrol/karar-var-mi")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Boolean> kullaniciKarariVarMi(
             @RequestParam Long harcamaId,
             @RequestParam Long kullaniciId,
@@ -124,6 +130,7 @@ public class HarcamaOnayController {
 
     // 7. Harcama için belirli kararın sayısını getir.
     @GetMapping("/harcama/{harcamaId}/karar-sayisi")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Long> harcamaKararSayisi(
             @PathVariable Long harcamaId,
             @RequestParam OnayKarari karar
@@ -138,6 +145,7 @@ public class HarcamaOnayController {
 
     // 8. Tarih aralığına göre onayları getir.
     @GetMapping("/tarih-araligi")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaOnayResponse>> tarihAraligiIleGetir(
             @RequestParam
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
@@ -169,6 +177,7 @@ public class HarcamaOnayController {
 
     // 9. Harcamanın onay geçmişini getir.
     @GetMapping("/harcama/{harcamaId}/gecmis")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
     public ResponseEntity<List<HarcamaOnayResponse>> harcamaOnayGecmisiniGetir(
             @PathVariable Long harcamaId
     ) {
@@ -181,6 +190,7 @@ public class HarcamaOnayController {
 
     // 10. Kullanıcının onay geçmişini getir.
     @GetMapping("/kullanici/{kullaniciId}/gecmis")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<HarcamaOnayResponse>> kullaniciOnayGecmisiniGetir(
             @PathVariable Long kullaniciId,
             @RequestParam(defaultValue = "0") int page,
@@ -220,7 +230,7 @@ public class HarcamaOnayController {
 
     // Harcama onay kararı oluştur.
     @PostMapping
-    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI')")
     public ResponseEntity<HarcamaOnayResponse> harcamaKarariVer(
             @Valid @RequestBody HarcamaOnayRequest request,
             @AuthenticationPrincipal String cuzdanAdresi

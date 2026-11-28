@@ -14,6 +14,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
@@ -87,6 +88,7 @@ public class BlockchainIslemController {
 
     // Blockchain işlemlerini ağ kimliğine göre sayfalı listele
     @GetMapping("/islemler/ag/{chainId}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<BlockchainIslemResponse>> agIleIslemleriGetir(
             @PathVariable Long chainId,
             @RequestParam(defaultValue = "0") int sayfa,
@@ -104,6 +106,7 @@ public class BlockchainIslemController {
 
     // İşlem durumuna göre listele
     @GetMapping("/islemler/durum")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<BlockchainIslemResponse>> durumIleIslemleriGetir(
             @RequestParam BlockchainIslemDurumu durum,
             @RequestParam(defaultValue = "0") int sayfa,
@@ -121,6 +124,7 @@ public class BlockchainIslemController {
 
     // İşlem türüne göre listele
     @GetMapping("/islemler/tur")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<BlockchainIslemResponse>> turIleIslemleriGetir(
             @RequestParam BlockchainIslemTuru islemTuru,
             @RequestParam(defaultValue = "0") int sayfa,
@@ -138,6 +142,7 @@ public class BlockchainIslemController {
 
     // İşlem hash bilgisiyle kayıt getir
     @GetMapping("/islem/hash/{transactionHash}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<BlockchainIslemResponse> hashIleIslemGetir(
             @PathVariable String transactionHash
     ) {
@@ -151,6 +156,7 @@ public class BlockchainIslemController {
 
     // İşlem ID ile detay getir
     @GetMapping("/islem/{islemId}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<BlockchainIslemResponse> islemDetayGetir(
             @PathVariable Long islemId
     ) {
@@ -163,6 +169,7 @@ public class BlockchainIslemController {
 
     // Bir bağışa ait blockchain işlemlerini getir
     @GetMapping("/islemler/bagis/{bagisId}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<List<BlockchainIslemResponse>> bagisIslemleriniGetir(
             @PathVariable Long bagisId
     ) {
@@ -178,6 +185,7 @@ public class BlockchainIslemController {
 
     // Bir harcamaya ait blockchain işlemlerini getir
     @GetMapping("/islemler/harcama/{harcamaId}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<List<BlockchainIslemResponse>> harcamaIslemleriniGetir(
             @PathVariable Long harcamaId
     ) {
@@ -193,6 +201,7 @@ public class BlockchainIslemController {
 
     // Onaylanmış işlemleri listele
     @GetMapping("/islemler/onaylanmis")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<BlockchainIslemResponse>> onaylanmisIslemleriGetir(
             @RequestParam(defaultValue = "0") int sayfa,
             @RequestParam(defaultValue = "10") int boyut
@@ -208,6 +217,7 @@ public class BlockchainIslemController {
 
     // Henüz onaylanmamış işlemleri listele
     @GetMapping("/islemler/onaylanmamis")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<BlockchainIslemResponse>> onaylanmamisIslemleriGetir(
             @RequestParam(defaultValue = "0") int sayfa,
             @RequestParam(defaultValue = "10") int boyut
@@ -222,6 +232,7 @@ public class BlockchainIslemController {
     }
     // Belirli tarih aralığındaki blockchain işlemlerini getir
     @GetMapping("/islemler/tarih")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<BlockchainIslemResponse>> tarihAraligiIleIslemleriGetir(
             @RequestParam
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
@@ -246,6 +257,7 @@ public class BlockchainIslemController {
     }
     // Belirli ağdaki bekleyen işlemleri getir
     @GetMapping("/islemler/bekleyen")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<List<BlockchainIslemResponse>> bekleyenIslemleriGetir(
             @RequestParam Long chainId
     ) {
@@ -262,6 +274,7 @@ public class BlockchainIslemController {
     }
     // Ağ ve duruma göre işlem sayısını getir
     @GetMapping("/islemler/sayi")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Long> islemSayisiGetir(
             @RequestParam Long chainId,
             @RequestParam BlockchainIslemDurumu durum

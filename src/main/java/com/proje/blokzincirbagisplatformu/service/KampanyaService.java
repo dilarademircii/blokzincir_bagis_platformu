@@ -1,6 +1,8 @@
 
 package com.proje.blokzincirbagisplatformu.service;
 
+import com.proje.blokzincirbagisplatformu.dto.request.KampanyaKararRequest;
+import com.proje.blokzincirbagisplatformu.dto.request.KampanyaGuncelleRequest;
 import com.proje.blokzincirbagisplatformu.dto.request.KampanyaRequest;
 import com.proje.blokzincirbagisplatformu.model.Kampanya;
 import com.proje.blokzincirbagisplatformu.model.enums.KampanyaDurumu;
@@ -14,7 +16,23 @@ import java.util.Optional;
 
 public interface KampanyaService extends TemelService<Kampanya> {
 
-    Kampanya kampanyaOlustur(KampanyaRequest request);
+    Kampanya kampanyaOlustur(KampanyaRequest request, String actorWalletAddress);
+
+    Kampanya kampanyaGuncelle(
+            Long kampanyaId,
+            KampanyaGuncelleRequest request,
+            String actorWalletAddress
+    );
+
+    Kampanya onayaGonder(Long kampanyaId, String actorWalletAddress);
+
+    Kampanya kampanyaKarariVer(
+            Long kampanyaId,
+            KampanyaKararRequest request,
+            String adminWalletAddress
+    );
+
+    Kampanya iptalEt(Long kampanyaId, String actorWalletAddress);
 
     Page<Kampanya> kurumIdIleGetir(Long kurumId, Pageable pageable);
 
@@ -37,6 +55,11 @@ public interface KampanyaService extends TemelService<Kampanya> {
             KampanyaDurumu durum, LocalDateTime simdi, Pageable pageable);
 
     Optional<Kampanya> kurumuylaBirlikteBul(Long kampanyaId);
+
+    Optional<Kampanya> erisilebilirKampanyaGetir(
+            Long kampanyaId,
+            String actorWalletAddress
+    );
 
     Page<Kampanya> ara(String arama, Pageable pageable);
 

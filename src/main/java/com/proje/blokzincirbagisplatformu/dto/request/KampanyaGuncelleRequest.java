@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 
 public record KampanyaGuncelleRequest(
 
-        @Size(max = 255)
+        @Size(max = 150)
         String baslik,
 
         String aciklama,

@@ -48,7 +48,8 @@ public interface BagisService extends TemelService<Bagis> {
 
     BigDecimal kampanyaToplamTutarGetir(
             Long kampanyaId,
-            BagisDurumu durum
+            BagisDurumu durum,
+            String cuzdanAdresi
     );
 
     boolean blockchainIslemiVarMi(Long bagisId);
@@ -56,12 +57,40 @@ public interface BagisService extends TemelService<Bagis> {
 
     boolean bagisVarMi(Long bagisciId, Long kampanyaId);
 
-    long kampanyaBagisSayisi(Long kampanyaId);
+    long kampanyaBagisSayisi(Long kampanyaId, String cuzdanAdresi);
 
     long bagisciBagisSayisi(Long bagisciId);
 
     Page<Bagis> cuzdanAdresiIleBagiscininBagislariniGetir(
             String cuzdanAdresi,
             Pageable pageable
+    );
+
+    Optional<Bagis> erisilebilirBagisGetir(
+            Long bagisId,
+            String cuzdanAdresi
+    );
+
+    Page<Bagis> yetkiliKampanyaBagislariniGetir(
+            Long kampanyaId,
+            String cuzdanAdresi,
+            Pageable pageable
+    );
+
+    Page<Bagis> yetkiliDurumBagislariniGetir(
+            BagisDurumu durum,
+            String cuzdanAdresi,
+            Pageable pageable
+    );
+
+    BigDecimal yetkiliBagisciToplaminiGetir(
+            Long bagisciId,
+            BagisDurumu durum,
+            String cuzdanAdresi
+    );
+
+    long yetkiliBagisciSayisiniGetir(
+            Long bagisciId,
+            String cuzdanAdresi
     );
 }

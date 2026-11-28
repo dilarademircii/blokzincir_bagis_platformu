@@ -39,6 +39,9 @@ public class DenetimKaydi {
     @Column(columnDefinition = "TEXT")
     private String yeniDeger;
 
+    @Column(name = "olay_anahtari", length = 200)
+    private String olayAnahtari;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime islemTarihi;
 

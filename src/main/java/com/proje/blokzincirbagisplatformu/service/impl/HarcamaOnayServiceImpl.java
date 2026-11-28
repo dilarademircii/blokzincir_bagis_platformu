@@ -7,16 +7,23 @@ import com.proje.blokzincirbagisplatformu.mapper.HarcamaOnayMapper;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.Harcama;
 import com.proje.blokzincirbagisplatformu.model.HarcamaOnay;
+import com.proje.blokzincirbagisplatformu.model.HarcamaOnay;
 import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.HarcamaDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.model.enums.OnayKarari;
+import com.proje.blokzincirbagisplatformu.model.enums.BildirimTuru;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.repository.HarcamaOnayRepository;
 import com.proje.blokzincirbagisplatformu.repository.HarcamaRepository;
 import com.proje.blokzincirbagisplatformu.service.HarcamaOnayService;
+import com.proje.blokzincirbagisplatformu.service.BildirimService;
+import com.proje.blokzincirbagisplatformu.service.DenetimKaydiService;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -33,17 +40,23 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
     private final HarcamaOnayMapper harcamaOnayMapper;
     private final HarcamaRepository harcamaRepository;
     private final CuzdanRepository cuzdanRepository;
+    private final BildirimService bildirimService;
+    private final DenetimKaydiService denetimKaydiService;
 
     public HarcamaOnayServiceImpl(
             HarcamaOnayRepository harcamaOnayRepository,
             HarcamaOnayMapper harcamaOnayMapper,
             HarcamaRepository harcamaRepository,
-            CuzdanRepository cuzdanRepository
+            CuzdanRepository cuzdanRepository,
+            BildirimService bildirimService,
+            DenetimKaydiService denetimKaydiService
     ) {
         this.harcamaOnayRepository = harcamaOnayRepository;
         this.harcamaOnayMapper = harcamaOnayMapper;
         this.harcamaRepository = harcamaRepository;
         this.cuzdanRepository = cuzdanRepository;
+        this.bildirimService = bildirimService;
+        this.denetimKaydiService = denetimKaydiService;
     }
 
     @Override
@@ -133,6 +146,24 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
         harcamaRepository.save(harcama);
 
         HarcamaOnay kaydedilen = harcamaOnayRepository.save(onay);
+        denetimKaydiService.kayitOlustur(
+                kullanici.getId(),
+                request.karar() == OnayKarari.ONAYLANDI
+                        ? "HARCAMA_ONAYLANDI" : "HARCAMA_REDDEDILDI",
+                "Harcama",
+                harcama.getId(),
+                HarcamaDurumu.BEKLEMEDE.name(),
+                harcama.getDurum().name(),
+                null);
+        bildirimService.bildirimOlusturBirKez(
+                harcama.getOlusturan().getId(),
+                request.karar() == OnayKarari.ONAYLANDI
+                        ? "Harcama onaylandı" : "Harcama reddedildi",
+                request.karar() == OnayKarari.ONAYLANDI
+                        ? "Harcama talebiniz onaylandı."
+                        : "Harcama talebiniz reddedildi.",
+                BildirimTuru.HARCAMA,
+                "HARCAMA_KARARI:" + harcama.getId());
 
         return harcamaOnayMapper.entityToResponse(kaydedilen);
     }
@@ -140,7 +171,15 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
     @Override
     @Transactional(readOnly = true)
     public List<HarcamaOnayResponse> harcamaIdIleGetir(Long harcamaId) {
-        return harcamaOnayRepository.findByHarcama_Id(harcamaId)
+        ReadAccess access = requireReadAccess();
+        List<HarcamaOnay> onaylar = access.kurumId() == null
+                ? harcamaOnayRepository.findByHarcama_Id(harcamaId)
+                : harcamaOnayRepository
+                        .findByHarcama_IdAndHarcama_Kampanya_Kurum_Id(
+                                harcamaId,
+                                access.kurumId()
+                        );
+        return onaylar
                 .stream()
                 .map(harcamaOnayMapper::entityToResponse)
                 .toList();
@@ -151,8 +190,19 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
     public Page<HarcamaOnayResponse> onaylayanIdIleGetir(
             Long kullaniciId, Pageable pageable
     ) {
-        return harcamaOnayRepository
-                .findByOnaylayan_Id(kullaniciId, pageable)
+        ReadAccess access = requireReadAccess();
+        Page<HarcamaOnay> onaylar = access.kurumId() == null
+                ? harcamaOnayRepository.findByOnaylayan_Id(
+                        kullaniciId,
+                        pageable
+                )
+                : harcamaOnayRepository
+                        .findByOnaylayan_IdAndHarcama_Kampanya_Kurum_Id(
+                                kullaniciId,
+                                access.kurumId(),
+                                pageable
+                        );
+        return onaylar
                 .map(harcamaOnayMapper::entityToResponse);
     }
 
@@ -161,7 +211,16 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
     public Page<HarcamaOnayResponse> kararIleGetir(
             OnayKarari karar, Pageable pageable
     ) {
-        return harcamaOnayRepository.findByKarar(karar, pageable)
+        ReadAccess access = requireReadAccess();
+        Page<HarcamaOnay> onaylar = access.kurumId() == null
+                ? harcamaOnayRepository.findByKarar(karar, pageable)
+                : harcamaOnayRepository
+                        .findByKararAndHarcama_Kampanya_Kurum_Id(
+                                karar,
+                                access.kurumId(),
+                                pageable
+                        );
+        return onaylar
                 .map(harcamaOnayMapper::entityToResponse);
     }
 
@@ -170,8 +229,19 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
     public List<HarcamaOnayResponse> harcamaVeKararIleGetir(
             Long harcamaId, OnayKarari karar
     ) {
-        return harcamaOnayRepository
-                .findByHarcama_IdAndKarar(harcamaId, karar)
+        ReadAccess access = requireReadAccess();
+        List<HarcamaOnay> onaylar = access.kurumId() == null
+                ? harcamaOnayRepository.findByHarcama_IdAndKarar(
+                        harcamaId,
+                        karar
+                )
+                : harcamaOnayRepository
+                        .findByHarcama_IdAndKararAndHarcama_Kampanya_Kurum_Id(
+                                harcamaId,
+                                karar,
+                                access.kurumId()
+                        );
+        return onaylar
                 .stream()
                 .map(harcamaOnayMapper::entityToResponse)
                 .toList();
@@ -182,8 +252,16 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
     public boolean kullaniciHarcamayiDegerlendirmisMi(
             Long harcamaId, Long kullaniciId
     ) {
-        return harcamaOnayRepository
-                .existsByHarcama_IdAndOnaylayan_Id(harcamaId, kullaniciId);
+        ReadAccess access = requireReadAccess();
+        return access.kurumId() == null
+                ? harcamaOnayRepository
+                        .existsByHarcama_IdAndOnaylayan_Id(harcamaId, kullaniciId)
+                : harcamaOnayRepository
+                        .existsByHarcama_IdAndOnaylayan_IdAndHarcama_Kampanya_Kurum_Id(
+                                harcamaId,
+                                kullaniciId,
+                                access.kurumId()
+                        );
     }
 
     @Override
@@ -191,10 +269,21 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
     public boolean kullaniciKarariVarMi(
             Long harcamaId, Long kullaniciId, OnayKarari karar
     ) {
-        return harcamaOnayRepository
-                .existsByHarcama_IdAndOnaylayan_IdAndKarar(
-                        harcamaId, kullaniciId, karar
-                );
+        ReadAccess access = requireReadAccess();
+        return access.kurumId() == null
+                ? harcamaOnayRepository
+                        .existsByHarcama_IdAndOnaylayan_IdAndKarar(
+                                harcamaId,
+                                kullaniciId,
+                                karar
+                        )
+                : harcamaOnayRepository
+                        .existsByHarcama_IdAndOnaylayan_IdAndKararAndHarcama_Kampanya_Kurum_Id(
+                                harcamaId,
+                                kullaniciId,
+                                karar,
+                                access.kurumId()
+                        );
     }
 
     @Override
@@ -202,8 +291,16 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
     public long harcamaKararSayisi(
             Long harcamaId, OnayKarari karar
     ) {
-        return harcamaOnayRepository
-                .countByHarcama_IdAndKarar(harcamaId, karar);
+        ReadAccess access = requireReadAccess();
+        return access.kurumId() == null
+                ? harcamaOnayRepository
+                        .countByHarcama_IdAndKarar(harcamaId, karar)
+                : harcamaOnayRepository
+                        .countByHarcama_IdAndKararAndHarcama_Kampanya_Kurum_Id(
+                                harcamaId,
+                                karar,
+                                access.kurumId()
+                        );
     }
 
     @Override
@@ -213,8 +310,21 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
             LocalDateTime bitis,
             Pageable pageable
     ) {
-        return harcamaOnayRepository
-                .findByOnayTarihiBetween(baslangic, bitis, pageable)
+        ReadAccess access = requireReadAccess();
+        Page<HarcamaOnay> onaylar = access.kurumId() == null
+                ? harcamaOnayRepository.findByOnayTarihiBetween(
+                        baslangic,
+                        bitis,
+                        pageable
+                )
+                : harcamaOnayRepository
+                        .findByOnayTarihiBetweenAndHarcama_Kampanya_Kurum_Id(
+                                baslangic,
+                                bitis,
+                                access.kurumId(),
+                                pageable
+                        );
+        return onaylar
                 .map(harcamaOnayMapper::entityToResponse);
     }
 
@@ -223,8 +333,14 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
     public List<HarcamaOnayResponse> harcamaOnayGecmisiniGetir(
             Long harcamaId
     ) {
-        return harcamaOnayRepository
-                .harcamaOnayGecmisiniGetir(harcamaId)
+        ReadAccess access = requireReadAccess();
+        List<HarcamaOnay> onaylar = access.kurumId() == null
+                ? harcamaOnayRepository.harcamaOnayGecmisiniGetir(harcamaId)
+                : harcamaOnayRepository.harcamaOnayGecmisiniKurumIcinGetir(
+                        harcamaId,
+                        access.kurumId()
+                );
+        return onaylar
                 .stream()
                 .map(harcamaOnayMapper::entityToResponse)
                 .toList();
@@ -235,8 +351,61 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
     public Page<HarcamaOnayResponse> kullaniciOnayGecmisiniGetir(
             Long kullaniciId, Pageable pageable
     ) {
-        return harcamaOnayRepository
-                .kullaniciOnayGecmisiniGetir(kullaniciId, pageable)
+        ReadAccess access = requireReadAccess();
+        Page<HarcamaOnay> onaylar = access.kurumId() == null
+                ? harcamaOnayRepository.kullaniciOnayGecmisiniGetir(
+                        kullaniciId,
+                        pageable
+                )
+                : harcamaOnayRepository.kullaniciOnayGecmisiniKurumIcinGetir(
+                        kullaniciId,
+                        access.kurumId(),
+                        pageable
+                );
+        return onaylar
                 .map(harcamaOnayMapper::entityToResponse);
     }
+
+    private ReadAccess requireReadAccess() {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof String walletAddress)
+                || walletAddress.isBlank()) {
+            throw new AccessDeniedException(
+                    "Kimliği doğrulanmış cüzdan gereklidir."
+            );
+        }
+
+        Cuzdan cuzdan = cuzdanRepository
+                .findByCuzdanAdresiIgnoreCase(walletAddress)
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Giriş yapan cüzdan sistemde bulunamadı."
+                ));
+        Kullanici kullanici = cuzdan.getKullanici();
+        if (cuzdan.getDurum() != CuzdanDurumu.DOGRULANDI
+                || kullanici == null
+                || kullanici.getHesapDurumu() != HesapDurumu.AKTIF
+                || kullanici.getRol() == null) {
+            throw new AccessDeniedException(
+                    "Harcama onay kayıtlarını görüntüleme yetkiniz bulunmamaktadır."
+            );
+        }
+
+        if (kullanici.getRol() == KullaniciRol.SISTEM_YONETICISI
+                || kullanici.getRol() == KullaniciRol.DENETCI) {
+            return new ReadAccess(null);
+        }
+        if (kullanici.getRol() == KullaniciRol.KURUM_YONETICISI
+                && kullanici.getKurum() != null
+                && kullanici.getKurum().getId() != null) {
+            return new ReadAccess(kullanici.getKurum().getId());
+        }
+        throw new AccessDeniedException(
+                "Harcama onay kayitlarini goruntuleme yetkiniz bulunmamaktadir."
+        );
+    }
+
+    private record ReadAccess(Long kurumId) {}
 }

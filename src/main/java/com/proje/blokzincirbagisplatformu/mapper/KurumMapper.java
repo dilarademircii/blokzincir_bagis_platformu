@@ -29,6 +29,7 @@ public interface KurumMapper {
     @Mapping(target = "kullanicilar", ignore = true)
     @Mapping(target = "kampanyalar", ignore = true)
     @Mapping(target = "olusturmaTarihi", ignore = true)
+    @Mapping(target = "aktif", ignore = true)
     void guncelleRequestToEntity(
             KurumGuncelleRequest request,
             @MappingTarget Kurum kurum
@@ -38,4 +39,3 @@ public interface KurumMapper {
     @Mapping(target = "kampanyaSayisi", ignore = true)
     KurumResponse entityToResponse(Kurum kurum);
 }
-

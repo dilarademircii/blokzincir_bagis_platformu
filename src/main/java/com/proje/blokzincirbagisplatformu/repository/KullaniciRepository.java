@@ -41,6 +41,15 @@ public interface KullaniciRepository extends JpaRepository<Kullanici, Long> {
             Pageable pageable
     );
 
+    List<Kullanici> findByKurum_IdAndRol(
+            Long kurumId,
+            KullaniciRol rol
+    );
+
+    List<Kullanici> findAllByRolAndHesapDurumu(
+            KullaniciRol rol,
+            HesapDurumu hesapDurumu);
+
     @Query("""
             SELECT k FROM Kullanici k
             WHERE LOWER(k.ad) LIKE LOWER(CONCAT('%', :arama, '%'))

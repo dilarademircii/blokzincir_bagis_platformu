@@ -223,7 +223,8 @@ public class BildirimController {
         }
 
         return ResponseEntity.ok(
-                bildirimService.okunduIsaretle(bildirimId)
+                bildirimService.okunduIsaretle(
+                        bildirimId, kullanici.getId())
         );
     }
 }

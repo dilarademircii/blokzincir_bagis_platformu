@@ -4,6 +4,7 @@ package com.proje.blokzincirbagisplatformu.controller;
 import com.proje.blokzincirbagisplatformu.dto.request.KanitBelgesiRequest;
 import com.proje.blokzincirbagisplatformu.dto.response.KanitBelgesiResponse;
 import com.proje.blokzincirbagisplatformu.model.enums.BelgeTuru;
+import com.proje.blokzincirbagisplatformu.service.HarcamaService;
 import com.proje.blokzincirbagisplatformu.service.KanitBelgesiDosyaService;
 import com.proje.blokzincirbagisplatformu.service.KanitBelgesiService;
 
@@ -27,6 +28,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -38,13 +40,16 @@ public class KanitBelgesiController {
 
     private final KanitBelgesiService kanitBelgesiService;
     private final KanitBelgesiDosyaService kanitBelgesiDosyaService;
+    private final HarcamaService harcamaService;
 
     public KanitBelgesiController(
             KanitBelgesiService kanitBelgesiService,
-            KanitBelgesiDosyaService kanitBelgesiDosyaService
+            KanitBelgesiDosyaService kanitBelgesiDosyaService,
+            HarcamaService harcamaService
     ) {
         this.kanitBelgesiService = kanitBelgesiService;
         this.kanitBelgesiDosyaService = kanitBelgesiDosyaService;
+        this.harcamaService = harcamaService;
     }
 
     // 1. Kanıt belgesi yükle
@@ -82,8 +87,12 @@ public class KanitBelgesiController {
     // 2. Harcamaya ait kanıt belgelerini listele
     @GetMapping("/harcama/{harcamaId}")
     public ResponseEntity<List<KanitBelgesiResponse>> harcamaBelgeleriniGetir(
-            @PathVariable Long harcamaId
+            @PathVariable Long harcamaId,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
+        harcamaService.detayliGetir(harcamaId, cuzdanAdresi)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Harcama bulunamadı."));
         return ResponseEntity.ok(
                 kanitBelgesiService.harcamaIdIleGetir(harcamaId)
         );
@@ -92,15 +101,29 @@ public class KanitBelgesiController {
     // 3. Belge detayını getir
     @GetMapping("/{belgeId}")
     public ResponseEntity<KanitBelgesiResponse> belgeDetayiniGetir(
-            @PathVariable Long belgeId
+            @PathVariable Long belgeId,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
-        return kanitBelgesiService.detayliGetir(belgeId)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        var belge = kanitBelgesiService.detayliGetir(belgeId);
+        if (belge.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        try {
+            harcamaService.detayliGetir(
+                            belge.get().harcamaId(), cuzdanAdresi)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Harcama bulunamadı."));
+        } catch (AccessDeniedException denied) {
+            return ResponseEntity.notFound().build();
+        }
+
+        return ResponseEntity.ok(belge.get());
     }
 
     // 4. Dosya hash bilgisine göre belgeleri getir
     @GetMapping("/hash/{dosyaHash}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<List<KanitBelgesiResponse>> hashIleGetir(
             @PathVariable String dosyaHash
     ) {
@@ -111,6 +134,7 @@ public class KanitBelgesiController {
 
     // 5. Yükleyen kullanıcıya göre belgeleri getir
     @GetMapping("/kullanici/{kullaniciId}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<KanitBelgesiResponse>> kullaniciBelgeleriniGetir(
             @PathVariable Long kullaniciId,
             @RequestParam(defaultValue = "0") int page,
@@ -128,6 +152,7 @@ public class KanitBelgesiController {
 
     // 6. Belge türüne göre listele
     @GetMapping("/tur/{belgeTuru}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<KanitBelgesiResponse>> belgeTuruneGoreGetir(
             @PathVariable BelgeTuru belgeTuru,
             @RequestParam(defaultValue = "0") int page,
@@ -147,8 +172,12 @@ public class KanitBelgesiController {
     @GetMapping("/harcama/{harcamaId}/tur/{belgeTuru}")
     public ResponseEntity<List<KanitBelgesiResponse>> harcamaVeTuruneGoreGetir(
             @PathVariable Long harcamaId,
-            @PathVariable BelgeTuru belgeTuru
+            @PathVariable BelgeTuru belgeTuru,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
+        harcamaService.detayliGetir(harcamaId, cuzdanAdresi)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Harcama bulunamadı."));
         return ResponseEntity.ok(
                 kanitBelgesiService.harcamaVeBelgeTuruIleGetir(
                         harcamaId,
@@ -159,6 +188,7 @@ public class KanitBelgesiController {
 
     // 8. Tarih aralığına göre listele
     @GetMapping("/tarih-araligi")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Page<KanitBelgesiResponse>> tarihAraliginaGoreGetir(
             @RequestParam LocalDateTime baslangic,
             @RequestParam LocalDateTime bitis,
@@ -185,8 +215,12 @@ public class KanitBelgesiController {
     // 9. Harcamanın belge durumunu kontrol et
     @GetMapping("/kontrol/harcama/{harcamaId}")
     public ResponseEntity<Boolean> harcamaBelgesiVarMi(
-            @PathVariable Long harcamaId
+            @PathVariable Long harcamaId,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
+        harcamaService.detayliGetir(harcamaId, cuzdanAdresi)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Harcama bulunamadı."));
         return ResponseEntity.ok(
                 kanitBelgesiService.harcamaBelgesiVarMi(harcamaId)
         );
@@ -194,6 +228,7 @@ public class KanitBelgesiController {
 
     // 10. Kullanıcının harcamaya belge yükleyip yüklemediğini kontrol et
     @GetMapping("/kontrol/kullanici")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<Boolean> kullaniciBelgeYuklemisMi(
             @RequestParam Long harcamaId,
             @RequestParam Long kullaniciId
@@ -209,8 +244,12 @@ public class KanitBelgesiController {
     // 11. Harcamaya yüklenen belge sayısı
     @GetMapping("/harcama/{harcamaId}/sayi")
     public ResponseEntity<Long> harcamaBelgeSayisi(
-            @PathVariable Long harcamaId
+            @PathVariable Long harcamaId,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
+        harcamaService.detayliGetir(harcamaId, cuzdanAdresi)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Harcama bulunamadı."));
         return ResponseEntity.ok(
                 kanitBelgesiService.harcamaBelgeSayisi(harcamaId)
         );

@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,6 +24,15 @@ public interface BlockchainIslemRepository
     // Transaction hash üzerinden işlem bulma
     Optional<BlockchainIslem> findByTransactionHash(
             String transactionHash);
+
+    List<BlockchainIslem> findByChainIdAndIslemTuruAndDurumIn(
+            Long chainId,
+            BlockchainIslemTuru islemTuru,
+            Collection<BlockchainIslemDurumu> durumlar
+    );
+
+    Optional<BlockchainIslem>
+    findFirstByBagis_IdOrderByOlusturmaTarihiDesc(Long bagisId);
 
     // Ağ kimliğine göre işlemleri listeleme
     Page<BlockchainIslem> findByChainId(

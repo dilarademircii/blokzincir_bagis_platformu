@@ -2,13 +2,13 @@
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/blokzincir_bagis_db
-    username: postgres
+    username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD}
 
   jpa:
     hibernate:
       ddl-auto: validate
-    show-sql: true
+    show-sql: false
     open-in-view: false
     properties:
       hibernate:
@@ -36,6 +36,8 @@ blockchain:
   rpc-url: ${BLOCKCHAIN_RPC_URL}
   contract-address: "0x1E857D23Af68ec39a39b3336f071AA5967A6724d"
   private-key: ${BLOCKCHAIN_PRIVATE_KEY:}
+  confirmations: 12
+  confirmation-check-interval-ms: 30000
 
 app:
   dosya-yukleme:

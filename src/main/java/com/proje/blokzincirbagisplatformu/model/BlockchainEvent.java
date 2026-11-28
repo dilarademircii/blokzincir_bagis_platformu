@@ -41,11 +41,20 @@ public class BlockchainEvent {
     @Column(nullable = false)
     private Long blokNumarasi;
 
+    @Column(name = "block_hash", length = 66)
+    private String blockHash;
+
+    @Column(name = "contract_address", length = 42)
+    private String contractAddress;
+
     @Column(columnDefinition = "TEXT")
     private String eventVerisi;
 
     @Column(nullable = false)
     private Boolean islendi = false;
+
+    @Column(nullable = false)
+    private Boolean canonical = true;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "blockchain_islem_id")

@@ -9,8 +9,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
+import java.util.List;
 
 public interface TedarikciRepository extends JpaRepository<Tedarikci, Long> {
+
+    List<Tedarikci> findByKurum_IdOrKurumIsNull(Long kurumId);
 
     // Vergi numarasıyla tedarikçi bulma
     Optional<Tedarikci> findByVergiNumarasi(String vergiNumarasi);
@@ -67,4 +70,3 @@ public interface TedarikciRepository extends JpaRepository<Tedarikci, Long> {
             Long id
     );
 }
-

@@ -13,6 +13,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -53,9 +54,10 @@ public class BagisController {
     // ID ile bağış getirme
     @GetMapping("/{id}")
     public ResponseEntity<BagisResponse> idIleGetir(
-            @PathVariable Long id
+            @PathVariable Long id,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
-        return bagisService.idIleGetir(id)
+        return bagisService.erisilebilirBagisGetir(id, cuzdanAdresi)
                 .map(this::responseOlustur)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
@@ -85,11 +87,13 @@ public class BagisController {
     public ResponseEntity<Page<BagisResponse>> kampanyaBagislariniGetir(
             @PathVariable Long kampanyaId,
             @RequestParam(defaultValue = "0") int sayfa,
-            @RequestParam(defaultValue = "10") int boyut
+            @RequestParam(defaultValue = "10") int boyut,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
         Page<BagisResponse> response = bagisService
-                .kampanyaIdIleGetir(
+                .yetkiliKampanyaBagislariniGetir(
                         kampanyaId,
+                        cuzdanAdresi,
                         PageRequest.of(sayfa, boyut)
                 )
                 .map(this::responseOlustur);
@@ -102,11 +106,13 @@ public class BagisController {
     public ResponseEntity<Page<BagisResponse>> durumaGoreGetir(
             @RequestParam BagisDurumu durum,
             @RequestParam(defaultValue = "0") int sayfa,
-            @RequestParam(defaultValue = "10") int boyut
+            @RequestParam(defaultValue = "10") int boyut,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
         Page<BagisResponse> response = bagisService
-                .durumaGoreGetir(
+                .yetkiliDurumBagislariniGetir(
                         durum,
+                        cuzdanAdresi,
                         PageRequest.of(sayfa, boyut)
                 )
                 .map(this::responseOlustur);
@@ -118,12 +124,14 @@ public class BagisController {
     @GetMapping("/bagisci/toplam-tutar")
     public ResponseEntity<BigDecimal> bagisciToplamTutarGetir(
             @RequestParam Long bagisciId,
-            @RequestParam BagisDurumu durum
+            @RequestParam BagisDurumu durum,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
         return ResponseEntity.ok(
-                bagisService.bagisciToplamTutarGetir(
+                bagisService.yetkiliBagisciToplaminiGetir(
                         bagisciId,
-                        durum
+                        durum,
+                        cuzdanAdresi
                 )
         );
     }
@@ -132,12 +140,14 @@ public class BagisController {
     @GetMapping("/kampanya/{kampanyaId}/toplam-tutar")
     public ResponseEntity<BigDecimal> kampanyaToplamTutarGetir(
             @PathVariable Long kampanyaId,
-            @RequestParam BagisDurumu durum
+            @RequestParam BagisDurumu durum,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
         return ResponseEntity.ok(
                 bagisService.kampanyaToplamTutarGetir(
                         kampanyaId,
-                        durum
+                        durum,
+                        cuzdanAdresi
                 )
         );
     }
@@ -145,28 +155,35 @@ public class BagisController {
     // Kampanyadaki bağış sayısı
     @GetMapping("/kampanya/{kampanyaId}/sayi")
     public ResponseEntity<Long> kampanyaBagisSayisi(
-            @PathVariable Long kampanyaId
+            @PathVariable Long kampanyaId,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
         return ResponseEntity.ok(
-                bagisService.kampanyaBagisSayisi(kampanyaId)
+                bagisService.kampanyaBagisSayisi(kampanyaId, cuzdanAdresi)
         );
     }
 
     // Bağışçının toplam bağış sayısı
     @GetMapping("/bagisci/{bagisciId}/sayi")
     public ResponseEntity<Long> bagisciBagisSayisi(
-            @PathVariable Long bagisciId
+            @PathVariable Long bagisciId,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
         return ResponseEntity.ok(
-                bagisService.bagisciBagisSayisi(bagisciId)
+                bagisService.yetkiliBagisciSayisiniGetir(
+                        bagisciId, cuzdanAdresi)
         );
     }
 
     // Bağışın blockchain işlemi var mı?
     @GetMapping("/{id}/blockchain-var-mi")
     public ResponseEntity<Boolean> blockchainIslemiVarMi(
-            @PathVariable Long id
+            @PathVariable Long id,
+            @AuthenticationPrincipal String cuzdanAdresi
     ) {
+        bagisService.erisilebilirBagisGetir(id, cuzdanAdresi)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Bağış bulunamadı. ID: " + id));
         return ResponseEntity.ok(
                 bagisService.blockchainIslemiVarMi(id)
         );

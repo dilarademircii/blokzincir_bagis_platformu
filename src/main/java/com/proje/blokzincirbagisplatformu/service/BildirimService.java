@@ -47,12 +47,20 @@ public interface BildirimService extends TemelService<Bildirim> {
 
     boolean kullaniciyaAitMi(Long bildirimId, Long kullaniciId);
 
-    BildirimResponse okunduIsaretle(Long bildirimId);
+    BildirimResponse okunduIsaretle(Long bildirimId, Long kullaniciId);
 
     Bildirim bildirimOlustur(
             Long kullaniciId,
             String baslik,
             String mesaj,
             BildirimTuru bildirimTuru
+    );
+
+    Bildirim bildirimOlusturBirKez(
+            Long kullaniciId,
+            String baslik,
+            String mesaj,
+            BildirimTuru bildirimTuru,
+            String olayAnahtari
     );
 }

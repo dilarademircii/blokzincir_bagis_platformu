@@ -2,6 +2,7 @@
 package com.proje.blokzincirbagisplatformu.repository;
 
 import com.proje.blokzincirbagisplatformu.model.Bagis;
+import com.proje.blokzincirbagisplatformu.dto.response.BagisRaporSatiri;
 import com.proje.blokzincirbagisplatformu.model.enums.BagisDurumu;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -110,4 +111,33 @@ public interface BagisRepository extends JpaRepository<Bagis, Long> {
 
     // Belirli kullanıcının bağış sayısı
     long countByBagisci_Id(Long bagisciId);
+
+    @Query("""
+        SELECT new com.proje.blokzincirbagisplatformu.dto.response.BagisRaporSatiri(
+            b.paraBirimi,
+            COALESCE(SUM(CASE WHEN b.durum = :basarili THEN b.tutar ELSE 0 END), 0),
+            SUM(CASE WHEN b.durum = :basarili THEN 1L ELSE 0L END),
+            SUM(CASE WHEN b.durum = :basarisiz OR b.durum = :iptal THEN 1L ELSE 0L END),
+            SUM(CASE WHEN b.durum = :beklemede THEN 1L ELSE 0L END)
+        )
+        FROM Bagis b
+        WHERE (:bagisciId IS NULL OR b.bagisci.id = :bagisciId)
+          AND (:kurumId IS NULL OR b.kampanya.kurum.id = :kurumId)
+          AND (:kampanyaId IS NULL OR b.kampanya.id = :kampanyaId)
+          AND b.olusturmaTarihi >= COALESCE(
+              :baslangic, b.olusturmaTarihi)
+          AND b.olusturmaTarihi <= COALESCE(
+              :bitis, b.olusturmaTarihi)
+        GROUP BY b.paraBirimi
+        """)
+    List<BagisRaporSatiri> raporOzetiniGetir(
+            @Param("bagisciId") Long bagisciId,
+            @Param("kurumId") Long kurumId,
+            @Param("kampanyaId") Long kampanyaId,
+            @Param("baslangic") LocalDateTime baslangic,
+            @Param("bitis") LocalDateTime bitis,
+            @Param("basarili") BagisDurumu basarili,
+            @Param("basarisiz") BagisDurumu basarisiz,
+            @Param("iptal") BagisDurumu iptal,
+            @Param("beklemede") BagisDurumu beklemede);
 }

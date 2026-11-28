@@ -44,6 +44,7 @@ public class TedarikciController {
 
     // Tüm tedarikçileri listeleme
     @GetMapping
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
     public ResponseEntity<List<TedarikciResponse>> tumTedarikcileriGetir() {
 
         List<TedarikciResponse> cevap =
@@ -57,6 +58,7 @@ public class TedarikciController {
 
     // ID ile tedarikçi getirme
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI', 'DENETCI')")
     public ResponseEntity<TedarikciResponse> tedarikciGetir(
             @PathVariable Long id) {
 

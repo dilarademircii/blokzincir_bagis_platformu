@@ -10,9 +10,12 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 public interface DenetimKaydiRepository
         extends JpaRepository<DenetimKaydi, Long> {
+
+    Optional<DenetimKaydi> findByOlayAnahtari(String olayAnahtari);
 
     // Kullanıcının işlem geçmişi
     Page<DenetimKaydi> findByKullanici_Id(
@@ -73,6 +76,47 @@ public interface DenetimKaydiRepository
 
     // Kullanıcıya bağlı olmayan sistem kayıtları
     Page<DenetimKaydi> findByKullaniciIsNull(
+            Pageable pageable);
+
+    @Query(
+            value = """
+            SELECT d FROM DenetimKaydi d
+            WHERE d.islemTarihi >= COALESCE(
+                      :baslangic, d.islemTarihi)
+              AND d.islemTarihi <= COALESCE(
+                      :bitis, d.islemTarihi)
+              AND d.islemTuru = COALESCE(
+                      :islemTuru, d.islemTuru)
+              AND COALESCE(d.kullanici.id, -1) = COALESCE(
+                      :kullaniciId, -1)
+              AND d.varlikTuru = COALESCE(
+                      :varlikTuru, d.varlikTuru)
+              AND COALESCE(d.varlikId, -1) = COALESCE(
+                      :varlikId, -1)
+            """,
+            countQuery = """
+            SELECT COUNT(d.id) FROM DenetimKaydi d
+            WHERE d.islemTarihi >= COALESCE(
+                      :baslangic, d.islemTarihi)
+              AND d.islemTarihi <= COALESCE(
+                      :bitis, d.islemTarihi)
+              AND d.islemTuru = COALESCE(
+                      :islemTuru, d.islemTuru)
+              AND COALESCE(d.kullanici.id, -1) = COALESCE(
+                      :kullaniciId, -1)
+              AND d.varlikTuru = COALESCE(
+                      :varlikTuru, d.varlikTuru)
+              AND COALESCE(d.varlikId, -1) = COALESCE(
+                      :varlikId, -1)
+            """
+    )
+    Page<DenetimKaydi> filtrele(
+            @Param("baslangic") LocalDateTime baslangic,
+            @Param("bitis") LocalDateTime bitis,
+            @Param("islemTuru") String islemTuru,
+            @Param("kullaniciId") Long kullaniciId,
+            @Param("varlikTuru") String varlikTuru,
+            @Param("varlikId") Long varlikId,
             Pageable pageable);
 
     // Kullanıcının toplam işlem sayısı

@@ -21,10 +21,16 @@ public interface HarcamaService extends TemelService<Harcama> {
             String cuzdanAdresi
     );
 
+    Harcama gerceklesmisOlarakIsaretle(
+            Long harcamaId,
+            String cuzdanAdresi
+    );
+
     /** Kampanyanın tüm harcamaları (sayfalı). */
     Page<Harcama> kampanyaIdIleGetir(
             Long kampanyaId,
-            Pageable pageable
+            Pageable pageable,
+            String cuzdanAdresi
     );
 
     /** Harcamayı oluşturan kullanıcıya göre. */
@@ -49,7 +55,8 @@ public interface HarcamaService extends TemelService<Harcama> {
     Page<Harcama> kampanyaVeDurumaGoreGetir(
             Long kampanyaId,
             HarcamaDurumu durum,
-            Pageable pageable
+            Pageable pageable,
+            String cuzdanAdresi
     );
 
     /** Belirli tutarın üzerindeki harcamalar. */
@@ -79,16 +86,18 @@ public interface HarcamaService extends TemelService<Harcama> {
     BigDecimal kampanyaToplamHarcama(
             Long kampanyaId,
             HarcamaDurumu durum,
-            String paraBirimi
+            String paraBirimi,
+            String cuzdanAdresi
     );
 
     /** Harcamayı kampanya, oluşturan ve tedarikçi bilgileriyle getirir. */
-    Optional<Harcama> detayliGetir(Long harcamaId);
+    Optional<Harcama> detayliGetir(Long harcamaId, String cuzdanAdresi);
 
     /** Kampanyada belirli durumdaki harcama sayısı. */
     long kampanyaDurumluHarcamaSayisi(
             Long kampanyaId,
-            HarcamaDurumu durum
+            HarcamaDurumu durum,
+            String cuzdanAdresi
     );
 
     /** Başlık veya açıklamada genel arama. */

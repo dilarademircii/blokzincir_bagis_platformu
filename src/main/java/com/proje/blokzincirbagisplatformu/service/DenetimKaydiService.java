@@ -53,4 +53,15 @@ public interface DenetimKaydiService extends TemelService<DenetimKaydi> {
             String yeniDeger,
             String ipAdresi
     );
+
+    DenetimKaydi kayitOlusturBirKez(
+            Long kullaniciId,
+            String islemTuru,
+            String varlikTuru,
+            Long varlikId,
+            String eskiDeger,
+            String yeniDeger,
+            String ipAdresi,
+            String olayAnahtari
+    );
 }

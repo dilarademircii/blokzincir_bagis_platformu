@@ -1,6 +1,8 @@
 package com.proje.blokzincirbagisplatformu.controller;
 
 import com.proje.blokzincirbagisplatformu.dto.request.KampanyaRequest;
+import com.proje.blokzincirbagisplatformu.dto.request.KampanyaKararRequest;
+import com.proje.blokzincirbagisplatformu.dto.request.KampanyaGuncelleRequest;
 import com.proje.blokzincirbagisplatformu.dto.response.KampanyaResponse;
 import com.proje.blokzincirbagisplatformu.mapper.KampanyaMapper;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
@@ -63,7 +65,7 @@ public class KampanyaController {
         }
 
         Kampanya kampanya =
-                kampanyaService.kampanyaOlustur(request);
+                kampanyaService.kampanyaOlustur(request, cuzdanAdresi);
 
         KampanyaResponse response =
                 kampanyaMapper.entityToResponse(kampanya);
@@ -73,24 +75,68 @@ public class KampanyaController {
                 .body(response);
     }
 
+    @PostMapping("/{id}/onaya-gonder")
+    @PreAuthorize("hasRole('KURUM_YONETICISI')")
+    public ResponseEntity<KampanyaResponse> onayaGonder(
+            @PathVariable Long id,
+            @AuthenticationPrincipal String cuzdanAdresi) {
+        return ResponseEntity.ok(kampanyaMapper.entityToResponse(
+                kampanyaService.onayaGonder(id, cuzdanAdresi)));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('KURUM_YONETICISI', 'SISTEM_YONETICISI')")
+    public ResponseEntity<KampanyaResponse> kampanyaGuncelle(
+            @PathVariable Long id,
+            @Valid @RequestBody KampanyaGuncelleRequest request,
+            @AuthenticationPrincipal String cuzdanAdresi) {
+        return ResponseEntity.ok(kampanyaMapper.entityToResponse(
+                kampanyaService.kampanyaGuncelle(
+                        id, request, cuzdanAdresi)));
+    }
+
+    @PatchMapping("/{id}/karar")
+    @PreAuthorize("hasRole('SISTEM_YONETICISI')")
+    public ResponseEntity<KampanyaResponse> kampanyaKarariVer(
+            @PathVariable Long id,
+            @Valid @RequestBody KampanyaKararRequest request,
+            @AuthenticationPrincipal String cuzdanAdresi) {
+        return ResponseEntity.ok(kampanyaMapper.entityToResponse(
+                kampanyaService.kampanyaKarariVer(id, request, cuzdanAdresi)));
+    }
+
+    @PatchMapping("/{id}/iptal")
+    @PreAuthorize("hasAnyRole('KURUM_YONETICISI', 'SISTEM_YONETICISI')")
+    public ResponseEntity<KampanyaResponse> iptalEt(
+            @PathVariable Long id,
+            @AuthenticationPrincipal String cuzdanAdresi) {
+        return ResponseEntity.ok(kampanyaMapper.entityToResponse(
+                kampanyaService.iptalEt(id, cuzdanAdresi)));
+    }
+
     // Tüm kampanyaları listeleme (Genel erişim)
     @GetMapping
-    public ResponseEntity<List<KampanyaResponse>> tumKampanyalariGetir() {
+    public ResponseEntity<List<KampanyaResponse>> tumKampanyalariGetir(
+            org.springframework.data.domain.Pageable pageable) {
 
         List<KampanyaResponse> kampanyalar =
-                kampanyaService.tumunuGetir()
-                        .stream()
+                kampanyaService.durumaGoreGetir(
+                                com.proje.blokzincirbagisplatformu.model.enums.KampanyaDurumu.AKTIF,
+                                pageable)
                         .map(kampanyaMapper::entityToResponse)
-                        .toList();
+                        .getContent();
 
         return ResponseEntity.ok(kampanyalar);
     }
 
     // ID ile kampanya getirme
     @GetMapping("/{id}")
-    public ResponseEntity<KampanyaResponse> idIleGetir(@PathVariable Long id) {
+    public ResponseEntity<KampanyaResponse> idIleGetir(
+            @PathVariable Long id,
+            @AuthenticationPrincipal String cuzdanAdresi) {
 
-        Kampanya kampanya = kampanyaService.kurumuylaBirlikteBul(id)
+        Kampanya kampanya = kampanyaService.erisilebilirKampanyaGetir(
+                        id, cuzdanAdresi)
                 .orElseThrow(() -> new RuntimeException("Kampanya bulunamadı. ID: " + id));
 
         KampanyaResponse response = kampanyaMapper.entityToResponse(kampanya);

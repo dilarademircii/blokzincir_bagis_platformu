@@ -7,21 +7,24 @@ import jakarta.validation.constraints.Size;
 public record KurumRequest(
 
         @NotBlank(message = "Kurum adı boş bırakılamaz.")
-        @Size(max = 255)
+        @Size(max = 150)
         String kurumAdi,
 
-        @Size(max = 50)
+        @NotBlank(message = "Vergi numarası boş bırakılamaz.")
+        @Size(max = 20)
         String vergiNumarasi,
 
+        @Size(max = 500)
         String adres,
 
-        @Size(max = 30)
+        @Size(max = 20)
         String telefon,
 
         @Email(message = "Geçerli bir e-posta adresi giriniz.")
-        @Size(max = 255)
+        @Size(max = 100)
         String email,
 
+        @Size(max = 500)
         String aciklama
 
 ) {}

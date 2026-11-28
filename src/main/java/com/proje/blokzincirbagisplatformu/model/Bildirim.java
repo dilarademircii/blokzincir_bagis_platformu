@@ -41,6 +41,9 @@ public class Bildirim {
     @Column(nullable = false, updatable = false)
     private LocalDateTime olusturmaTarihi;
 
+    @Column(name = "olay_anahtari", length = 200)
+    private String olayAnahtari;
+
     private LocalDateTime okunmaTarihi;
 
     @PrePersist

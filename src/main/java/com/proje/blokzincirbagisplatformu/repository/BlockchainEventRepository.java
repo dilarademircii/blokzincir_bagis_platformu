@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.List;
 
 public interface BlockchainEventRepository
         extends JpaRepository<BlockchainEvent, Long> {
@@ -73,4 +74,7 @@ public interface BlockchainEventRepository
 
     // İşlenmemiş event sayısı
     long countByChainIdAndIslendiFalse(Long chainId);
+
+    List<BlockchainEvent> findByChainIdAndBlokNumarasiGreaterThanEqualAndIslendiFalse(
+            Long chainId, Long blokNumarasi);
 }

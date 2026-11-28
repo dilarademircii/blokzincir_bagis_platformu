@@ -6,21 +6,29 @@ import com.proje.blokzincirbagisplatformu.exception.EntityNotFoundException;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.Harcama;
 import com.proje.blokzincirbagisplatformu.model.Kampanya;
+import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.Tedarikci;
+import com.proje.blokzincirbagisplatformu.model.enums.BildirimTuru;
 import com.proje.blokzincirbagisplatformu.model.enums.BagisDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.HarcamaDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.KampanyaDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.mapper.HarcamaMapper;
 import com.proje.blokzincirbagisplatformu.repository.BagisRepository;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.repository.HarcamaRepository;
+import com.proje.blokzincirbagisplatformu.repository.KanitBelgesiRepository;
 import com.proje.blokzincirbagisplatformu.repository.KampanyaRepository;
 import com.proje.blokzincirbagisplatformu.repository.TedarikciRepository;
 import com.proje.blokzincirbagisplatformu.service.HarcamaService;
+import com.proje.blokzincirbagisplatformu.service.BildirimService;
+import com.proje.blokzincirbagisplatformu.service.DenetimKaydiService;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +47,9 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
     private final TedarikciRepository tedarikciRepository;
     private final BagisRepository bagisRepository;
     private final HarcamaMapper harcamaMapper;
+    private final KanitBelgesiRepository kanitBelgesiRepository;
+    private final BildirimService bildirimService;
+    private final DenetimKaydiService denetimKaydiService;
 
     public HarcamaServiceImpl(
             HarcamaRepository harcamaRepository,
@@ -46,7 +57,10 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
             KampanyaRepository kampanyaRepository,
             TedarikciRepository tedarikciRepository,
             BagisRepository bagisRepository,
-            HarcamaMapper harcamaMapper
+            HarcamaMapper harcamaMapper,
+            KanitBelgesiRepository kanitBelgesiRepository,
+            BildirimService bildirimService,
+            DenetimKaydiService denetimKaydiService
     ) {
         super(harcamaRepository);
 
@@ -56,6 +70,9 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
         this.tedarikciRepository = tedarikciRepository;
         this.bagisRepository = bagisRepository;
         this.harcamaMapper = harcamaMapper;
+        this.kanitBelgesiRepository = kanitBelgesiRepository;
+        this.bildirimService = bildirimService;
+        this.denetimKaydiService = denetimKaydiService;
     }
 
     @Override
@@ -208,6 +225,14 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
                     "Pasif tedarikçiler için harcama oluşturulamaz."
             );
         }
+        if (olusturanKullanici.getRol()
+                == KullaniciRol.KURUM_YONETICISI
+                && tedarikci.getKurum() != null
+                && !olusturanKullanici.getKurum().getId().equals(
+                tedarikci.getKurum().getId())) {
+            throw new AccessDeniedException(
+                    "Başka bir kuruma ait tedarikçiyi kullanamazsınız.");
+        }
 
         // 8. Request verilerini Harcama entity'sine dönüştür.
         Harcama harcama = harcamaMapper.requestToEntity(request);
@@ -222,6 +247,21 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
 
         // 11. Harcamayı veritabanına kaydet.
         Harcama kaydedilenHarcama = harcamaRepository.save(harcama);
+        denetimKaydiService.kayitOlustur(
+                olusturanKullanici.getId(),
+                "HARCAMA_OLUSTURULDU",
+                "Harcama",
+                kaydedilenHarcama.getId(),
+                null,
+                HarcamaDurumu.BEKLEMEDE.name(),
+                null);
+        bildirimService.bildirimOlusturBirKez(
+                olusturanKullanici.getId(),
+                "Harcama incelemeye alındı",
+                "Harcama talebiniz oluşturuldu ve inceleme bekliyor.",
+                BildirimTuru.HARCAMA,
+                "HARCAMA_OLUSTURULDU:"
+                        + kaydedilenHarcama.getId());
 
         // 12. Kaydedilen harcamayı ilişkileriyle birlikte tekrar getir.
         return harcamaRepository.harcamaDetayiniGetir(
@@ -235,11 +275,74 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
     }
 
     @Override
+    public Harcama gerceklesmisOlarakIsaretle(
+            Long harcamaId,
+            String cuzdanAdresi) {
+        Cuzdan cuzdan = cuzdanRepository
+                .findByCuzdanAdresiIgnoreCase(cuzdanAdresi)
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Giriş yapan cüzdan bulunamadı."));
+        Kullanici operator = cuzdan.getKullanici();
+        if (cuzdan.getDurum() != CuzdanDurumu.DOGRULANDI
+                || operator == null
+                || operator.getHesapDurumu() != HesapDurumu.AKTIF) {
+            throw new AccessDeniedException(
+                    "Aktif ve doğrulanmış kullanıcı hesabı gereklidir.");
+        }
+
+        Harcama harcama = harcamaRepository.harcamayiKilitliGetir(harcamaId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Harcama", harcamaId));
+        if (operator.getRol() == KullaniciRol.KURUM_YONETICISI) {
+            if (operator.getKurum() == null
+                    || !operator.getKurum().getId().equals(
+                    harcama.getKampanya().getKurum().getId())) {
+                throw new AccessDeniedException(
+                        "Yalnızca kendi kurumunuzun harcamasını güncelleyebilirsiniz.");
+            }
+        } else if (operator.getRol() != KullaniciRol.SISTEM_YONETICISI) {
+            throw new AccessDeniedException(
+                    "Harcama gerçekleşme durumu güncelleme yetkiniz yok.");
+        }
+        if (harcama.getDurum() != HarcamaDurumu.ONAYLANDI) {
+            throw new IllegalArgumentException(
+                    "Yalnızca onaylanmış harcama gerçekleşti olarak işaretlenebilir.");
+        }
+        if (!kanitBelgesiRepository.existsByHarcama_Id(harcamaId)) {
+            throw new IllegalArgumentException(
+                    "Gerçekleşme kanıtı yüklenmeden harcama tamamlanamaz.");
+        }
+
+        harcama.setDurum(HarcamaDurumu.GERCEKLESTI);
+        harcama.setGerceklesmeTarihi(LocalDateTime.now());
+        harcamaRepository.save(harcama);
+        denetimKaydiService.kayitOlustur(
+                operator.getId(),
+                "HARCAMA_GERCEKLESTI_OLARAK_ISARETLENDI",
+                "Harcama",
+                harcamaId,
+                HarcamaDurumu.ONAYLANDI.name(),
+                HarcamaDurumu.GERCEKLESTI.name(),
+                null);
+        bildirimService.bildirimOlusturBirKez(
+                harcama.getOlusturan().getId(),
+                "Harcama gerçekleşti",
+                "Harcama gerçekleşti olarak işaretlendi ve gerçekleşme kanıtı eklendi.",
+                BildirimTuru.HARCAMA,
+                "HARCAMA_GERCEKLESTI:" + harcamaId);
+        return harcamaRepository.harcamaDetayiniGetir(harcamaId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Harcama", harcamaId));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Page<Harcama> kampanyaIdIleGetir(
             Long kampanyaId,
-            Pageable pageable
+            Pageable pageable,
+            String cuzdanAdresi
     ) {
+        kampanyaIcinOkumaYetkisiniDogrula(kampanyaId, cuzdanAdresi);
         return harcamaRepository.findByKampanya_Id(
                 kampanyaId,
                 pageable
@@ -287,8 +390,10 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
     public Page<Harcama> kampanyaVeDurumaGoreGetir(
             Long kampanyaId,
             HarcamaDurumu durum,
-            Pageable pageable
+            Pageable pageable,
+            String cuzdanAdresi
     ) {
+        kampanyaIcinOkumaYetkisiniDogrula(kampanyaId, cuzdanAdresi);
         return harcamaRepository.findByKampanya_IdAndDurum(
                 kampanyaId,
                 durum,
@@ -347,8 +452,10 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
     public BigDecimal kampanyaToplamHarcama(
             Long kampanyaId,
             HarcamaDurumu durum,
-            String paraBirimi
+            String paraBirimi,
+            String cuzdanAdresi
     ) {
+        kampanyaIcinOkumaYetkisiniDogrula(kampanyaId, cuzdanAdresi);
         return harcamaRepository.kampanyaToplamHarcamaTutari(
                 kampanyaId,
                 durum,
@@ -358,16 +465,24 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Harcama> detayliGetir(Long harcamaId) {
-        return harcamaRepository.harcamaDetayiniGetir(harcamaId);
+    public Optional<Harcama> detayliGetir(
+            Long harcamaId,
+            String cuzdanAdresi) {
+        Optional<Harcama> harcama =
+                harcamaRepository.harcamaDetayiniGetir(harcamaId);
+        harcama.ifPresent(value -> kampanyaIcinOkumaYetkisiniDogrula(
+                value.getKampanya().getId(), cuzdanAdresi));
+        return harcama;
     }
 
     @Override
     @Transactional(readOnly = true)
     public long kampanyaDurumluHarcamaSayisi(
             Long kampanyaId,
-            HarcamaDurumu durum
+            HarcamaDurumu durum,
+            String cuzdanAdresi
     ) {
+        kampanyaIcinOkumaYetkisiniDogrula(kampanyaId, cuzdanAdresi);
         return harcamaRepository.countByKampanya_IdAndDurum(
                 kampanyaId,
                 durum
@@ -404,5 +519,34 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
         return harcamaRepository.kanitBelgesizHarcamalariGetir(
                 pageable
         );
+    }
+
+    private void kampanyaIcinOkumaYetkisiniDogrula(
+            Long kampanyaId,
+            String cuzdanAdresi) {
+        Cuzdan cuzdan = cuzdanRepository
+                .findByCuzdanAdresiIgnoreCase(cuzdanAdresi)
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Cüzdan doğrulanamadı."));
+        Kullanici kullanici = cuzdan.getKullanici();
+        if (cuzdan.getDurum() != CuzdanDurumu.DOGRULANDI
+                || kullanici == null
+                || kullanici.getHesapDurumu() != HesapDurumu.AKTIF) {
+            throw new AccessDeniedException(
+                    "Aktif ve doğrulanmış kullanıcı hesabı gereklidir.");
+        }
+        Kampanya kampanya = kampanyaRepository.findById(kampanyaId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Kampanya", kampanyaId));
+        boolean privileged = kullanici.getRol() == KullaniciRol.SISTEM_YONETICISI
+                || kullanici.getRol() == KullaniciRol.DENETCI;
+        boolean manager = kullanici.getRol() == KullaniciRol.KURUM_YONETICISI
+                && kullanici.getKurum() != null
+                && kullanici.getKurum().getId().equals(
+                kampanya.getKurum().getId());
+        if (!privileged && !manager) {
+            throw new AccessDeniedException(
+                    "Yalnızca yetkili kullanıcılar bu kampanyanın harcamalarını görebilir.");
+        }
     }
 }

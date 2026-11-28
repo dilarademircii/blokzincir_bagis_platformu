@@ -11,8 +11,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 public interface BildirimRepository extends JpaRepository<Bildirim, Long> {
+
+    Optional<Bildirim> findByOlayAnahtari(String olayAnahtari);
 
     // Kullanıcının bütün bildirimleri
     Page<Bildirim> findByKullanici_Id(
@@ -71,4 +74,3 @@ public interface BildirimRepository extends JpaRepository<Bildirim, Long> {
     boolean existsByIdAndKullanici_Id(
             Long bildirimId, Long kullaniciId);
 }
-

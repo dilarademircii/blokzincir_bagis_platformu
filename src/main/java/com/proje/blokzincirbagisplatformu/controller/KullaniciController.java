@@ -1,5 +1,6 @@
 package com.proje.blokzincirbagisplatformu.controller;
 
+import com.proje.blokzincirbagisplatformu.dto.request.KullaniciKayitRequest;
 import com.proje.blokzincirbagisplatformu.dto.response.KullaniciResponse;
 import com.proje.blokzincirbagisplatformu.mapper.KullaniciMapper;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
@@ -37,6 +38,17 @@ public class KullaniciController {
         this.kullaniciService = kullaniciService;
         this.kullaniciMapper = kullaniciMapper;
         this.cuzdanRepository = cuzdanRepository;
+    }
+
+    @PostMapping("/kayit")
+    public ResponseEntity<KullaniciResponse> kayitOlustur(
+            @jakarta.validation.Valid
+            @RequestBody KullaniciKayitRequest request
+    ) {
+        Kullanici kullanici = kullaniciService.kayitOlustur(request);
+        return ResponseEntity
+                .status(org.springframework.http.HttpStatus.CREATED)
+                .body(kullaniciMapper.entityToResponse(kullanici));
     }
 
     // Giriş yapan kullanıcının kendi profilini getir
@@ -151,10 +163,12 @@ public class KullaniciController {
     @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI')")
     public ResponseEntity<Page<KullaniciResponse>> kurumIdIleGetir(
             @PathVariable Long kurumId,
-            Pageable pageable) {
+            Pageable pageable,
+            @AuthenticationPrincipal String cuzdanAdresi) {
 
         Page<KullaniciResponse> sonuc =
-                kullaniciService.kurumIdIleGetir(kurumId, pageable)
+                kullaniciService.kurumIdIleGetir(
+                        kurumId, pageable, cuzdanAdresi)
                         .map(kullaniciMapper::entityToResponse);
 
         return ResponseEntity.ok(sonuc);
@@ -166,11 +180,13 @@ public class KullaniciController {
     public ResponseEntity<Page<KullaniciResponse>> kurumVeHesapDurumunaGoreGetir(
             @PathVariable Long kurumId,
             @RequestParam HesapDurumu hesapDurumu,
-            Pageable pageable) {
+            Pageable pageable,
+            @AuthenticationPrincipal String cuzdanAdresi) {
 
         Page<KullaniciResponse> sonuc =
                 kullaniciService.kurumVeHesapDurumunaGoreGetir(
-                                kurumId, hesapDurumu, pageable)
+                                kurumId, hesapDurumu, pageable,
+                                cuzdanAdresi)
                         .map(kullaniciMapper::entityToResponse);
 
         return ResponseEntity.ok(sonuc);
@@ -229,10 +245,12 @@ public class KullaniciController {
     @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI')")
     public ResponseEntity<Long> kurumRolluKullaniciSayisi(
             @PathVariable Long kurumId,
-            @RequestParam KullaniciRol rol) {
+            @RequestParam KullaniciRol rol,
+            @AuthenticationPrincipal String cuzdanAdresi) {
 
         return ResponseEntity.ok(
-                kullaniciService.kurumRolluKullaniciSayisi(kurumId, rol)
+                kullaniciService.kurumRolluKullaniciSayisi(
+                        kurumId, rol, cuzdanAdresi)
         );
     }
 
@@ -241,10 +259,12 @@ public class KullaniciController {
     @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI')")
     public ResponseEntity<Long> kurumAktifHesapSayisi(
             @PathVariable Long kurumId,
-            @RequestParam HesapDurumu hesapDurumu) {
+            @RequestParam HesapDurumu hesapDurumu,
+            @AuthenticationPrincipal String cuzdanAdresi) {
 
         return ResponseEntity.ok(
-                kullaniciService.kurumAktifHesapSayisi(kurumId, hesapDurumu)
+                kullaniciService.kurumAktifHesapSayisi(
+                        kurumId, hesapDurumu, cuzdanAdresi)
         );
     }
 

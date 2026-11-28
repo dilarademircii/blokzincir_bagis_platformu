@@ -18,19 +18,23 @@ public record KullaniciKayitRequest(
 
         @NotBlank(message = "E-posta alanı boş bırakılamaz.")
         @Email(message = "Geçerli bir e-posta adresi giriniz.")
-        @Size(max = 255)
+        @Size(max = 100)
         String email,
-
-        @NotBlank(message = "Şifre boş bırakılamaz.")
-        @Size(min = 8, max = 100,
-                message = "Şifre 8 ile 100 karakter arasında olmalıdır.")
-        String sifre,
 
         @Pattern(regexp = "^[0-9+()\\- ]{10,30}$",
                 message = "Geçerli bir telefon numarası giriniz.")
         String telefon,
 
-        Long kurumId
+        @NotBlank(message = "Cüzdan adresi boş bırakılamaz.")
+        @Pattern(
+                regexp = "^0x[0-9a-fA-F]{40}$",
+                message = "Geçerli bir Ethereum cüzdan adresi giriniz."
+        )
+        String cuzdanAdresi,
+
+        @NotBlank(message = "Ağ adı boş bırakılamaz.")
+        @Size(max = 100)
+        String agAdi
 
 ) {
 }

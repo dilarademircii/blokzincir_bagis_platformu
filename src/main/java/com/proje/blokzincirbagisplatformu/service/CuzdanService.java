@@ -12,7 +12,11 @@ import java.util.Optional;
 
 public interface CuzdanService extends TemelService<Cuzdan> {
 
-    Cuzdan cuzdanEkle(Long kullaniciId, CuzdanEkleRequest request);
+    Cuzdan cuzdanEkle(
+            Long kullaniciId,
+            CuzdanEkleRequest request,
+            String girisCuzdanAdresi
+    );
 
     boolean cuzdanAdresiKayitliMi(String cuzdanAdresi);
 

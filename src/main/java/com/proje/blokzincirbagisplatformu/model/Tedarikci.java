@@ -37,6 +37,10 @@ public class Tedarikci {
     @Column(name = "cuzdan_adresi", unique = true, length = 42)
     private String cuzdanAdresi;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "kurum_id")
+    private Kurum kurum;
+
     @Column(nullable = false)
     private Boolean aktif = true;
 

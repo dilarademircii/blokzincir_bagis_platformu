@@ -30,7 +30,7 @@ public class Kullanici {
     @Column(nullable = false, unique = true, length = 100)
     private String email;
 
-    @Column(nullable = false)
+    @Column
     private String sifreHash;
 
     @Column(length = 20)
