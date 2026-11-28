@@ -2,6 +2,7 @@ package com.proje.blokzincirbagisplatformu.service.impl;
 
 import com.proje.blokzincirbagisplatformu.model.DenetimKaydi;
 import com.proje.blokzincirbagisplatformu.repository.DenetimKaydiRepository;
+import com.proje.blokzincirbagisplatformu.repository.KullaniciRepository;
 import com.proje.blokzincirbagisplatformu.service.DenetimKaydiService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,10 +19,15 @@ public class DenetimKaydiServiceImpl extends TemelServiceImpl<DenetimKaydi>
         implements DenetimKaydiService {
 
     private final DenetimKaydiRepository denetimKaydiRepository;
+    private final KullaniciRepository kullaniciRepository;
 
-    public DenetimKaydiServiceImpl(DenetimKaydiRepository denetimKaydiRepository) {
+    public DenetimKaydiServiceImpl(
+            DenetimKaydiRepository denetimKaydiRepository,
+            KullaniciRepository kullaniciRepository
+    ) {
         super(denetimKaydiRepository);
         this.denetimKaydiRepository = denetimKaydiRepository;
+        this.kullaniciRepository = kullaniciRepository;
     }
 
     @Override
@@ -88,5 +94,29 @@ public class DenetimKaydiServiceImpl extends TemelServiceImpl<DenetimKaydi>
     @Transactional(readOnly = true)
     public long kullaniciIslemSayisi(Long kullaniciId) {
         return denetimKaydiRepository.countByKullanici_Id(kullaniciId);
+    }
+
+    @Override
+    public DenetimKaydi kayitOlustur(
+            Long kullaniciId,
+            String islemTuru,
+            String varlikTuru,
+            Long varlikId,
+            String eskiDeger,
+            String yeniDeger,
+            String ipAdresi
+    ) {
+        DenetimKaydi kayit = new DenetimKaydi();
+        if (kullaniciId != null) {
+            kullaniciRepository.findById(kullaniciId).ifPresent(kayit::setKullanici);
+        }
+        kayit.setIslemTuru(islemTuru);
+        kayit.setVarlikTuru(varlikTuru);
+        kayit.setVarlikId(varlikId);
+        kayit.setEskiDeger(eskiDeger);
+        kayit.setYeniDeger(yeniDeger);
+        kayit.setIpAdresi(ipAdresi);
+
+        return denetimKaydiRepository.save(kayit);
     }
 }

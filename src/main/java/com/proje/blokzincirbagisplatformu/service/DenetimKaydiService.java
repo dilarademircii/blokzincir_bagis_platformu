@@ -42,4 +42,15 @@ public interface DenetimKaydiService extends TemelService<DenetimKaydi> {
 
     /** Kullanıcının toplam işlem sayısı */
     long kullaniciIslemSayisi(Long kullaniciId);
+
+    /** Yeni denetim kaydı oluştur ve kaydet */
+    DenetimKaydi kayitOlustur(
+            Long kullaniciId,
+            String islemTuru,
+            String varlikTuru,
+            Long varlikId,
+            String eskiDeger,
+            String yeniDeger,
+            String ipAdresi
+    );
 }

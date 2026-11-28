@@ -1,4 +1,3 @@
-
 package com.proje.blokzincirbagisplatformu.controller;
 
 import com.proje.blokzincirbagisplatformu.dto.request.TedarikciRequest;
@@ -13,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -25,8 +25,9 @@ public class TedarikciController {
     private final TedarikciService tedarikciService;
     private final TedarikciMapper tedarikciMapper;
 
-    // Yeni tedarikçi ekleme
+    // Yeni tedarikçi ekleme - Sistem Yöneticisi veya Kurum Yöneticisi
     @PostMapping
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI')")
     public ResponseEntity<TedarikciResponse> tedarikciEkle(
             @Valid @RequestBody TedarikciRequest request) {
 
@@ -72,8 +73,9 @@ public class TedarikciController {
         );
     }
 
-    // Tedarikçi güncelleme
+    // Tedarikçi güncelleme - Sistem Yöneticisi veya Kurum Yöneticisi
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI')")
     public ResponseEntity<TedarikciResponse> tedarikciGuncelle(
             @PathVariable Long id,
             @Valid @RequestBody TedarikciGuncelleRequest request) {
@@ -96,8 +98,9 @@ public class TedarikciController {
         );
     }
 
-    // Tedarikçi aktiflik durumunu güncelleme
+    // Tedarikçi aktiflik durumunu güncelleme - Sadece Sistem Yöneticisi
     @PatchMapping("/{id}/durum")
+    @PreAuthorize("hasRole('SISTEM_YONETICISI')")
     public ResponseEntity<TedarikciResponse> durumGuncelle(
             @PathVariable Long id,
             @RequestParam Boolean aktif) {

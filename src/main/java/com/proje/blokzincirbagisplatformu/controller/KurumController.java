@@ -1,17 +1,23 @@
-
 package com.proje.blokzincirbagisplatformu.controller;
 
 import com.proje.blokzincirbagisplatformu.dto.request.KurumGuncelleRequest;
 import com.proje.blokzincirbagisplatformu.dto.request.KurumRequest;
 import com.proje.blokzincirbagisplatformu.dto.response.KurumResponse;
 import com.proje.blokzincirbagisplatformu.mapper.KurumMapper;
+import com.proje.blokzincirbagisplatformu.model.Cuzdan;
+import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.Kurum;
+import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.service.KurumService;
 
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -23,16 +29,20 @@ public class KurumController {
 
     private final KurumService kurumService;
     private final KurumMapper kurumMapper;
+    private final CuzdanRepository cuzdanRepository;
 
     public KurumController(
             KurumService kurumService,
-            KurumMapper kurumMapper) {
+            KurumMapper kurumMapper,
+            CuzdanRepository cuzdanRepository) {
         this.kurumService = kurumService;
         this.kurumMapper = kurumMapper;
+        this.cuzdanRepository = cuzdanRepository;
     }
 
-    // Yeni kurum kaydet
+    // Yeni kurum kaydet - Sadece Sistem Yöneticisi
     @PostMapping
+    @PreAuthorize("hasRole('SISTEM_YONETICISI')")
     public ResponseEntity<KurumResponse> kaydet(
             @Valid @RequestBody KurumRequest request) {
 
@@ -44,7 +54,7 @@ public class KurumController {
         return ResponseEntity.ok(responseOlustur(kaydedilenKurum));
     }
 
-    // Tüm kurumları listele
+    // Tüm kurumları listele (Genel erişim)
     @GetMapping
     public ResponseEntity<List<KurumResponse>> tumunuGetir() {
 
@@ -116,11 +126,28 @@ public class KurumController {
         return ResponseEntity.ok(sonuc);
     }
 
-    // Kurum bilgilerini güncelle
+    // Kurum bilgilerini güncelle - Sistem Yöneticisi veya kurumun kendi yöneticisi (IDOR koruması)
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'KURUM_YONETICISI')")
     public ResponseEntity<KurumResponse> guncelle(
             @PathVariable Long id,
-            @Valid @RequestBody KurumGuncelleRequest request) {
+            @Valid @RequestBody KurumGuncelleRequest request,
+            @AuthenticationPrincipal String cuzdanAdresi,
+            Authentication authentication) {
+
+        boolean isAdmin = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_SISTEM_YONETICISI"));
+
+        if (!isAdmin) {
+            Cuzdan cuzdan = cuzdanRepository
+                    .findByCuzdanAdresiIgnoreCase(cuzdanAdresi)
+                    .orElseThrow(() -> new AccessDeniedException("Yetkisiz erişim."));
+
+            Kullanici kullanici = cuzdan.getKullanici();
+            if (kullanici == null || kullanici.getKurum() == null || !kullanici.getKurum().getId().equals(id)) {
+                throw new AccessDeniedException("Yalnızca kendi kurumunuzun bilgilerini güncelleyebilirsiniz.");
+            }
+        }
 
         Optional<Kurum> bulunanKurum = kurumService.idIleGetir(id);
 
@@ -137,8 +164,9 @@ public class KurumController {
         return ResponseEntity.ok(responseOlustur(guncellenenKurum));
     }
 
-    // Kurumun aktiflik durumunu güncelle
+    // Kurumun aktiflik durumunu güncelle - Sadece Sistem Yöneticisi
     @PatchMapping("/{id}/aktiflik")
+    @PreAuthorize("hasRole('SISTEM_YONETICISI')")
     public ResponseEntity<KurumResponse> kurumDurumunuGuncelle(
             @PathVariable Long id,
             @RequestParam Boolean aktif) {
@@ -168,8 +196,9 @@ public class KurumController {
         );
     }
 
-    // Kurum sil
+    // Kurum sil - Sadece Sistem Yöneticisi
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('SISTEM_YONETICISI')")
     public ResponseEntity<Void> sil(@PathVariable Long id) {
 
         kurumService.sil(id);
@@ -203,4 +232,3 @@ public class KurumController {
         );
     }
 }
-

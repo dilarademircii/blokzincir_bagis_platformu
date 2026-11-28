@@ -82,6 +82,19 @@ public class GlobalExceptionHandler {
     // HTTP durum kodlu hatalar (400, 403, 404, 502 vb.)
     // -------------------------------------------------------------------------
 
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<HataYaniti> yetkisizErisimHatasi(
+            org.springframework.security.access.AccessDeniedException ex) {
+
+        HataYaniti yanit = new HataYaniti(
+                HttpStatus.FORBIDDEN.value(),
+                "YETKISIZ_ERISIM",
+                "Bu işlemi gerçekleştirmek için yetkiniz bulunmamaktadır."
+        );
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(yanit);
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<HataYaniti> responseStatusHatasi(
             ResponseStatusException ex) {

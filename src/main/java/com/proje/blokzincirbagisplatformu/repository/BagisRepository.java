@@ -7,8 +7,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -21,6 +23,13 @@ public interface BagisRepository extends JpaRepository<Bagis, Long> {
     @Override
     @EntityGraph(attributePaths = {"kampanya", "bagisci", "cuzdan"})
     Optional<Bagis> findById(Long id);
+
+    // Blockchain doğrulaması sırasında bağış kaydını kilitleyerek getir.
+    // Aynı bağışın eş zamanlı olarak birden fazla kez işlenmesini önler.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @EntityGraph(attributePaths = {"kampanya", "bagisci", "cuzdan"})
+    @Query("SELECT b FROM Bagis b WHERE b.id = :bagisId")
+    Optional<Bagis> findByIdForUpdate(@Param("bagisId") Long bagisId);
 
     // Kullanıcının yaptığı bağışları listeleme
     @EntityGraph(attributePaths = {"kampanya", "bagisci", "cuzdan"})

@@ -73,6 +73,11 @@ public interface KampanyaRepository extends JpaRepository<Kampanya, Long> {
     // Kurumun kampanya sayısı
     long countByKurum_Id(Long kurumId);
 
+    // Harcama öncesi yarış koşulunu (race condition) engellemek için satır kilitleme
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT k FROM Kampanya k WHERE k.id = :kampanyaId")
+    Optional<Kampanya> findByIdWithLock(@Param("kampanyaId") Long kampanyaId);
+
     // Belirli durumdaki kampanya sayısı
     long countByKurum_IdAndDurum(
             Long kurumId, KampanyaDurumu durum);

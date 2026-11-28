@@ -5,6 +5,7 @@ import com.proje.blokzincirbagisplatformu.dto.request.CuzdanEkleRequest;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.repository.KullaniciRepository;
 import com.proje.blokzincirbagisplatformu.service.CuzdanService;
@@ -324,7 +325,11 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
 
             cuzdanRepository.save(cuzdan);
 
-            return jwtService.generateToken(cuzdan.getCuzdanAdresi());
+            KullaniciRol rol = cuzdan.getKullanici() != null
+                    ? cuzdan.getKullanici().getRol()
+                    : KullaniciRol.BAGISCI;
+
+            return jwtService.generateToken(cuzdan.getCuzdanAdresi(), rol);
 
         } catch (IllegalArgumentException e) {
             throw e;

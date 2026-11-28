@@ -1,7 +1,6 @@
 
 package com.proje.blokzincirbagisplatformu.service.impl;
-import com.proje.blokzincirbagisplatformu.model.enums.*;
-import com.proje.blokzincirbagisplatformu.service.BildirimService;
+
 import com.proje.blokzincirbagisplatformu.dto.request.BagisRequest;
 import com.proje.blokzincirbagisplatformu.exception.EntityNotFoundException;
 import com.proje.blokzincirbagisplatformu.model.Bagis;
@@ -9,6 +8,7 @@ import com.proje.blokzincirbagisplatformu.model.BlockchainIslem;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.Kampanya;
 import com.proje.blokzincirbagisplatformu.model.Kullanici;
+import com.proje.blokzincirbagisplatformu.model.enums.*;
 import com.proje.blokzincirbagisplatformu.repository.BagisRepository;
 import com.proje.blokzincirbagisplatformu.repository.BlockchainIslemRepository;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
@@ -16,27 +16,32 @@ import com.proje.blokzincirbagisplatformu.repository.KampanyaRepository;
 import com.proje.blokzincirbagisplatformu.repository.KullaniciRepository;
 import com.proje.blokzincirbagisplatformu.service.BagisService;
 import com.proje.blokzincirbagisplatformu.service.BagisSozlesmesiService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.proje.blokzincirbagisplatformu.service.BildirimService;
+
+import jakarta.transaction.Transactional;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import org.web3j.protocol.Web3j;
-import org.web3j.protocol.core.methods.response.Log;
-import org.web3j.protocol.core.methods.response.Transaction;
-import org.web3j.protocol.core.methods.response.TransactionReceipt;
 import org.web3j.abi.EventEncoder;
 import org.web3j.abi.FunctionEncoder;
 import org.web3j.abi.FunctionReturnDecoder;
+import org.web3j.abi.TypeReference;
 import org.web3j.abi.datatypes.Address;
 import org.web3j.abi.datatypes.Event;
 import org.web3j.abi.datatypes.Function;
 import org.web3j.abi.datatypes.Type;
 import org.web3j.abi.datatypes.generated.Uint256;
-import org.web3j.abi.TypeReference;
+import org.web3j.protocol.Web3j;
+import org.web3j.protocol.core.methods.response.Log;
+import org.web3j.protocol.core.methods.response.Transaction;
+import org.web3j.protocol.core.methods.response.TransactionReceipt;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -44,6 +49,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 @Service
@@ -51,19 +57,23 @@ import java.util.Optional;
 public class BagisServiceImpl extends TemelServiceImpl<Bagis>
         implements BagisService {
 
+    private static final Logger logger =
+            LoggerFactory.getLogger(BagisServiceImpl.class);
+
+    private static final BigDecimal WEI_CARPANI =
+            new BigDecimal("1000000000000000000");
+
+    private static final BigInteger SEPOLIA_CHAIN_ID =
+            BigInteger.valueOf(11155111);
+
     private final BagisRepository bagisRepository;
     private final KampanyaRepository kampanyaRepository;
     private final KullaniciRepository kullaniciRepository;
     private final CuzdanRepository cuzdanRepository;
     private final BildirimService bildirimService;
-    @Autowired
-    private BagisSozlesmesiService bagisSozlesmesiService;
-
-    @Autowired
-    private BlockchainIslemRepository blockchainIslemRepository;
-
-    @Autowired
-    private Web3j web3j;
+    private final BagisSozlesmesiService bagisSozlesmesiService;
+    private final BlockchainIslemRepository blockchainIslemRepository;
+    private final Web3j web3j;
 
     // Solidity sözleşmesindeki BagisYapildi event tanımı
     private static final Event BAGIS_YAPILDI_EVENT = new Event(
@@ -81,7 +91,10 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
             KampanyaRepository kampanyaRepository,
             KullaniciRepository kullaniciRepository,
             CuzdanRepository cuzdanRepository,
-            BildirimService bildirimService
+            BildirimService bildirimService,
+            BagisSozlesmesiService bagisSozlesmesiService,
+            BlockchainIslemRepository blockchainIslemRepository,
+            Web3j web3j
     ) {
         super(bagisRepository);
         this.bagisRepository = bagisRepository;
@@ -89,6 +102,9 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
         this.kullaniciRepository = kullaniciRepository;
         this.cuzdanRepository = cuzdanRepository;
         this.bildirimService = bildirimService;
+        this.bagisSozlesmesiService = bagisSozlesmesiService;
+        this.blockchainIslemRepository = blockchainIslemRepository;
+        this.web3j = web3j;
     }
 
     @Override
@@ -178,19 +194,18 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
         bagis.setBagisci(bagisci);
         bagis.setCuzdan(cuzdan);
 
-        // Blockchain işlemi henüz doğrulanmadı.
+        // Blockchain doğrulaması yapılana kadar bağış beklemede kalır.
         bagis.setDurum(BagisDurumu.BEKLEMEDE);
 
         Bagis kaydedilenBagis = bagisRepository.save(bagis);
-        // Bağışçıya başarılı bağış bildirimi gönder.
+
         bildirimService.bildirimOlustur(
-                bagis.getBagisci().getId(),
-                "Bağışınız Başarıyla Tamamlandı",
-                "Bağışınız Sepolia blockchain ağı üzerinde doğrulandı.",
+                bagisci.getId(),
+                "Bağış Talebiniz Alındı",
+                "Bağış talebiniz oluşturuldu. Sepolia blockchain ağı üzerinde doğrulanması bekleniyor.",
                 BildirimTuru.BAGIS
         );
 
-        // İlişkili verileri EntityGraph ile yeniden yükle.
         return bagisRepository.findById(kaydedilenBagis.getId())
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Bağış kaydı oluşturulamadı."
@@ -206,9 +221,9 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
 
         try {
 
-            // Gelen bilgilerin biçim kontrolü
+            // 1. Gelen bilgilerin biçim kontrolü
             if (transactionHash == null
-                    || !transactionHash.matches("0x[0-9a-fA-F]{64}")) {
+                    || !transactionHash.trim().matches("0x[0-9a-fA-F]{64}")) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Geçersiz transaction hash."
@@ -216,26 +231,26 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
             }
 
             if (cuzdanAdresi == null
-                    || !cuzdanAdresi.matches("0x[0-9a-fA-F]{40}")) {
+                    || !cuzdanAdresi.trim().matches("0x[0-9a-fA-F]{40}")) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Geçersiz cüzdan adresi."
                 );
             }
 
-            Bagis bagis = bagisRepository.findById(bagisId)
+            // Hash değerini standart biçime getir.
+            transactionHash = transactionHash.trim().toLowerCase(Locale.ROOT);
+            cuzdanAdresi = cuzdanAdresi.trim();
+
+            // 2. Bağış kaydını kilitleyerek getir.
+            // Aynı bağış için eş zamanlı doğrulama isteklerini sıraya alır.
+            Bagis bagis = bagisRepository.findByIdForUpdate(bagisId)
                     .orElseThrow(() -> new ResponseStatusException(
                             HttpStatus.NOT_FOUND,
                             "Bağış bulunamadı."
                     ));
 
-            if (bagis.getDurum() != BagisDurumu.BEKLEMEDE) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Bağış doğrulama için beklemede olmalıdır."
-                );
-            }
-
+            // 3. Cüzdan kontrolü
             if (bagis.getCuzdan() == null
                     || !bagis.getCuzdan().getCuzdanAdresi()
                     .equalsIgnoreCase(cuzdanAdresi)) {
@@ -245,11 +260,43 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
                 );
             }
 
-            if (blockchainIslemRepository
-                    .existsByTransactionHash(transactionHash)) {
+            // 4. Daha önce kullanılmış transaction hash kontrolü
+            Optional<BlockchainIslem> mevcutIslem =
+                    blockchainIslemRepository.findByTransactionHash(transactionHash);
+
+            if (mevcutIslem.isPresent()) {
+
+                BlockchainIslem islem = mevcutIslem.get();
+
+                // Aynı hash aynı bağış için daha önce doğrulanmışsa
+                // tekrar işlem yapmak yerine mevcut başarılı kaydı döndür.
+                if (islem.getIslemTuru() == BlockchainIslemTuru.BAGIS
+                        && islem.getBagis() != null
+                        && islem.getBagis().getId().equals(bagisId)
+                        && islem.getDurum() == BlockchainIslemDurumu.ONAYLANDI
+                        && bagis.getDurum() == BagisDurumu.BASARILI) {
+
+                    logger.info(
+                            "Bağış ID {} için transaction hash {} zaten doğrulanmış.",
+                            bagisId,
+                            transactionHash
+                    );
+
+                    return bagis;
+                }
+
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "Bu transaction hash daha önce kullanılmış."
+                        "Bu transaction hash daha önce başka bir işlem için kullanılmış veya bağış kaydıyla tutarsız."
+                );
+            }
+
+            // 5. Bağış durum kontrolü
+            if (bagis.getDurum() != BagisDurumu.BEKLEMEDE) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Bağış doğrulama için beklemede olmalıdır. Mevcut durum: "
+                                + bagis.getDurum()
                 );
             }
 
@@ -260,17 +307,25 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
                 );
             }
 
-            // Ethereum ağ kontrolü
+            if (bagis.getTutar() == null
+                    || bagis.getTutar().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Bağış tutarı sıfırdan büyük olmalıdır."
+                );
+            }
+
+            // 6. Ethereum ağı kontrolü
             BigInteger agId = bagisSozlesmesiService.agIdGetir();
 
-            if (!agId.equals(BigInteger.valueOf(11155111))) {
+            if (!SEPOLIA_CHAIN_ID.equals(agId)) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Bağlantı Sepolia ağına ait değil."
                 );
             }
 
-            // Transaction makbuzunu getir
+            // 7. Transaction makbuzunu getir
             TransactionReceipt makbuz =
                     bagisSozlesmesiService.islemMakbuzuGetir(
                             transactionHash
@@ -297,16 +352,31 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
                 );
             }
 
-            // Sözleşme adresini işlem kontrolünden önce getir
+            if (makbuz.getTransactionHash() == null
+                    || !makbuz.getTransactionHash()
+                    .equalsIgnoreCase(transactionHash)) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "İşlem makbuzunun transaction hash değeri eşleşmiyor."
+                );
+            }
+
+            // 8. Sözleşme adresini getir
             String sozlesmeAdresi =
                     bagisSozlesmesiService.getContractAddress();
 
-            System.out.println("RPC CHAIN ID: "
-                    + web3j.ethChainId().send().getChainId());
+            if (sozlesmeAdresi == null
+                    || !sozlesmeAdresi.matches("0x[0-9a-fA-F]{40}")) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_GATEWAY,
+                        "Akıllı sözleşme adresi geçersiz."
+                );
+            }
 
-            System.out.println("TRANSACTION HASH: " + transactionHash);
+            logger.debug("RPC CHAIN ID: {}", agId);
+            logger.debug("TRANSACTION HASH: {}", transactionHash);
 
-            // Transaction bilgilerini getir
+            // 9. Transaction bilgilerini getir
             Transaction islem = web3j
                     .ethGetTransactionByHash(transactionHash)
                     .send()
@@ -316,10 +386,10 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
                             "Blockchain işlemi bulunamadı."
                     ));
 
-            System.out.println("İŞLEM TO: " + islem.getTo());
-            System.out.println("BEKLENEN SÖZLEŞME: " + sozlesmeAdresi);
+            logger.debug("İŞLEM TO: {}", islem.getTo());
+            logger.debug("BEKLENEN SÖZLEŞME: {}", sozlesmeAdresi);
 
-            // İşlem doğru akıllı sözleşmeye mi gönderilmiş?
+            // 10. İşlem doğru akıllı sözleşmeye mi gönderilmiş?
             if (islem.getTo() == null
                     || !islem.getTo().equalsIgnoreCase(sozlesmeAdresi)) {
                 throw new ResponseStatusException(
@@ -328,7 +398,7 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
                 );
             }
 
-            // İşlemi gönderen cüzdan kontrolü
+            // 11. İşlemi gönderen cüzdan kontrolü
             if (islem.getFrom() == null
                     || !islem.getFrom().equalsIgnoreCase(cuzdanAdresi)) {
                 throw new ResponseStatusException(
@@ -340,7 +410,7 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
             BigInteger kampanyaId =
                     BigInteger.valueOf(bagis.getKampanya().getId());
 
-            // İşlemdeki fonksiyon ve kampanya ID kontrolü
+            // 12. İşlemdeki fonksiyon ve kampanya ID kontrolü
             Function fonksiyon = new Function(
                     "bagisYap",
                     Arrays.asList(new Uint256(kampanyaId)),
@@ -356,21 +426,31 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
                 );
             }
 
-            // Gönderilen ETH tutarını Wei üzerinden kontrol et
-            BigInteger islemDegeri = islem.getValue();
+            // 13. ETH tutarını Wei üzerinden kontrol et
+            BigInteger gonderilenWei = islem.getValue();
 
-            if (islemDegeri == null) {
+            if (gonderilenWei == null) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Blockchain işlem tutarı okunamadı."
                 );
             }
 
-            BigInteger gonderilenWei = islemDegeri;
+            BigInteger beklenenWei;
 
-            BigInteger beklenenWei = bagis.getTutar()
-                    .multiply(new BigDecimal("1000000000000000000"))
-                    .toBigIntegerExact();
+            try {
+                // 1 ETH = 10^18 Wei.
+                // toBigIntegerExact küsuratlı Wei değerini sessizce kesmez.
+                beklenenWei = bagis.getTutar()
+                        .multiply(WEI_CARPANI)
+                        .toBigIntegerExact();
+
+            } catch (ArithmeticException e) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Bağış tutarı Wei hassasiyetini aşıyor."
+                );
+            }
 
             if (!gonderilenWei.equals(beklenenWei)) {
                 throw new ResponseStatusException(
@@ -379,7 +459,7 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
                 );
             }
 
-            // Solidity BagisYapildi event kontrolü
+            // 14. Solidity BagisYapildi event kontrolü
             bagisEventiniDogrula(
                     makbuz,
                     sozlesmeAdresi,
@@ -388,7 +468,7 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
                     beklenenWei
             );
 
-            // Blockchain işlem kaydını oluştur
+            // 15. Blockchain işlem kaydını oluştur
             BlockchainIslem blockchainIslem = new BlockchainIslem();
 
             blockchainIslem.setIslemTuru(BlockchainIslemTuru.BAGIS);
@@ -406,12 +486,26 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
 
             blockchainIslemRepository.save(blockchainIslem);
 
-            // Blockchain doğrulaması başarılı olduğu için bağışı onayla.
+            // 16. Blockchain doğrulaması başarılı olduğu için bağışı onayla.
             bagis.setDurum(BagisDurumu.BASARILI);
 
             Bagis kaydedilenBagis = bagisRepository.save(bagis);
 
-            // İlişkili verileri EntityGraph ile yeniden yükle.
+            // 17. Başarılı bağış bildirimi
+            bildirimService.bildirimOlustur(
+                    bagis.getBagisci().getId(),
+                    "Bağışınız Başarıyla Doğrulandı",
+                    "Bağışınız Sepolia blockchain ağı üzerinde başarıyla onaylandı.",
+                    BildirimTuru.BAGIS
+            );
+
+            logger.info(
+                    "Bağış başarıyla doğrulandı. Bağış ID: {}, Hash: {}",
+                    bagisId,
+                    transactionHash
+            );
+
+            // 18. İlişkili verileri yeniden yükle
             return bagisRepository.findById(kaydedilenBagis.getId())
                     .orElseThrow(() -> new EntityNotFoundException(
                             "Doğrulanan bağış kaydı bulunamadı."
@@ -419,7 +513,14 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
 
         } catch (ResponseStatusException e) {
             throw e;
+
         } catch (Exception e) {
+            logger.error(
+                    "Blockchain bağış doğrulama hatası. Bağış ID: {}",
+                    bagisId,
+                    e
+            );
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,
                     "Blockchain bağış doğrulama hatası: " + e.getMessage(),
@@ -450,7 +551,16 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
         String bagisciTopic = "0x"
                 + String.format("%064x", bagisciSayisalAdres);
 
-        for (Log log : makbuz.getLogs()) {
+        List<Log> loglar = makbuz.getLogs();
+
+        if (loglar == null || loglar.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Blockchain işleminde event kaydı bulunamadı."
+            );
+        }
+
+        for (Log log : loglar) {
 
             // Event doğru sözleşmeden mi gelmiş?
             if (log.getAddress() == null
@@ -516,28 +626,28 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Page<Bagis> bagisciIdIleGetir(
             Long bagisciId, Pageable pageable) {
         return bagisRepository.findByBagisci_Id(bagisciId, pageable);
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Page<Bagis> kampanyaIdIleGetir(
             Long kampanyaId, Pageable pageable) {
         return bagisRepository.findByKampanya_Id(kampanyaId, pageable);
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Page<Bagis> durumaGoreGetir(
             BagisDurumu durum, Pageable pageable) {
         return bagisRepository.findByDurum(durum, pageable);
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Page<Bagis> bagisciVeDurumaGoreGetir(
             Long bagisciId, BagisDurumu durum, Pageable pageable) {
         return bagisRepository.findByBagisci_IdAndDurum(
@@ -545,7 +655,7 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public List<Bagis> kampanyaVeDurumaGoreGetir(
             Long kampanyaId, BagisDurumu durum) {
         return bagisRepository.findByKampanya_IdAndDurum(
@@ -553,14 +663,14 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Page<Bagis> cuzdanIdIleGetir(
             Long cuzdanId, Pageable pageable) {
         return bagisRepository.findByCuzdan_Id(cuzdanId, pageable);
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Page<Bagis> tarihAraligiIleGetir(
             LocalDateTime baslangic,
             LocalDateTime bitis,
@@ -570,7 +680,7 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public BigDecimal bagisciToplamTutarGetir(
             Long bagisciId, BagisDurumu durum) {
         return bagisRepository.toplamBagisTutariGetir(
@@ -578,7 +688,7 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public BigDecimal kampanyaToplamTutarGetir(
             Long kampanyaId, BagisDurumu durum) {
         return bagisRepository.kampanyaBagisTutariGetir(
@@ -586,13 +696,14 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public boolean blockchainIslemiVarMi(Long bagisId) {
         bagisGetir(bagisId);
         return bagisRepository.blockchainIslemiVarMi(bagisId);
     }
+
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Optional<String> transactionHashGetir(Long bagisId) {
         return blockchainIslemRepository
                 .findFirstByBagis_IdAndDurumOrderByOnaylanmaTarihiDesc(
@@ -603,26 +714,26 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public boolean bagisVarMi(Long bagisciId, Long kampanyaId) {
         return bagisRepository.existsByBagisci_IdAndKampanya_Id(
                 bagisciId, kampanyaId);
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public long kampanyaBagisSayisi(Long kampanyaId) {
         return bagisRepository.countByKampanya_Id(kampanyaId);
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public long bagisciBagisSayisi(Long bagisciId) {
         return bagisRepository.countByBagisci_Id(bagisciId);
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Page<Bagis> cuzdanAdresiIleBagiscininBagislariniGetir(
             String cuzdanAdresi,
             Pageable pageable) {

@@ -7,10 +7,12 @@ import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.Harcama;
 import com.proje.blokzincirbagisplatformu.model.Kampanya;
 import com.proje.blokzincirbagisplatformu.model.Tedarikci;
+import com.proje.blokzincirbagisplatformu.model.enums.BagisDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.HarcamaDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.KampanyaDurumu;
 import com.proje.blokzincirbagisplatformu.mapper.HarcamaMapper;
+import com.proje.blokzincirbagisplatformu.repository.BagisRepository;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.repository.HarcamaRepository;
 import com.proje.blokzincirbagisplatformu.repository.KampanyaRepository;
@@ -35,6 +37,7 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
     private final CuzdanRepository cuzdanRepository;
     private final KampanyaRepository kampanyaRepository;
     private final TedarikciRepository tedarikciRepository;
+    private final BagisRepository bagisRepository;
     private final HarcamaMapper harcamaMapper;
 
     public HarcamaServiceImpl(
@@ -42,6 +45,7 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
             CuzdanRepository cuzdanRepository,
             KampanyaRepository kampanyaRepository,
             TedarikciRepository tedarikciRepository,
+            BagisRepository bagisRepository,
             HarcamaMapper harcamaMapper
     ) {
         super(harcamaRepository);
@@ -50,6 +54,7 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
         this.cuzdanRepository = cuzdanRepository;
         this.kampanyaRepository = kampanyaRepository;
         this.tedarikciRepository = tedarikciRepository;
+        this.bagisRepository = bagisRepository;
         this.harcamaMapper = harcamaMapper;
     }
 
@@ -75,9 +80,9 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
             );
         }
 
-        // 3. Kampanyayı bul.
+        // 3. Kampanyayı yarış koşullarına karşı satır kilitleyerek bul.
         Kampanya kampanya = kampanyaRepository
-                .findById(request.kampanyaId())
+                .findByIdWithLock(request.kampanyaId())
                 .orElseThrow(() ->
                         new EntityNotFoundException(
                                 "Kampanya",
@@ -85,10 +90,88 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
                         )
                 );
 
+        // 3.1. Para birimi kontrolü: Harcama para birimi kampanya ile uyuşmalıdır.
+        if (request.paraBirimi() != null && !request.paraBirimi().isBlank()
+                && !request.paraBirimi().equalsIgnoreCase(kampanya.getParaBirimi())) {
+            throw new IllegalArgumentException(
+                    "Harcama para birimi (" + request.paraBirimi() + ") kampanya para birimiyle (" + kampanya.getParaBirimi() + ") aynı olmalıdır."
+            );
+        }
+
         // 4. Kampanyanın aktif olup olmadığını kontrol et.
         if (kampanya.getDurum() != KampanyaDurumu.AKTIF) {
             throw new IllegalArgumentException(
                     "Yalnızca aktif kampanyalar için harcama oluşturulabilir."
+            );
+        }
+
+        // 4.1. Kurum yetki kontrolü: Yalnızca kampanyanın sahibi olan kurumun yöneticisi veya Sistem Yöneticisi harcama açabilir
+        var olusturanKullanici = cuzdan.getKullanici();
+        if (olusturanKullanici == null || olusturanKullanici.getHesapDurumu() != com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu.AKTIF) {
+            throw new IllegalArgumentException("Aktif kullanıcı hesabı bulunamadı.");
+        }
+
+        if (olusturanKullanici.getRol() != com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol.SISTEM_YONETICISI) {
+            if (olusturanKullanici.getRol() != com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol.KURUM_YONETICISI) {
+                throw new IllegalArgumentException("Harcama oluşturmak için kurum yöneticisi yetkisi gereklidir.");
+            }
+            if (olusturanKullanici.getKurum() == null
+                    || kampanya.getKurum() == null
+                    || !olusturanKullanici.getKurum().getId().equals(kampanya.getKurum().getId())) {
+                throw new IllegalArgumentException("Yalnızca kendi kurumunuza ait kampanyalar için harcama oluşturabilirsiniz.");
+            }
+        }
+
+        // 4.2. Kampanya kullanılabilir bakiye kontrolü (Bütçe aşımını engelleme)
+        BigDecimal toplananBagis = bagisRepository.kampanyaBagisTutariGetir(
+                kampanya.getId(),
+                BagisDurumu.BASARILI
+        );
+        if (toplananBagis == null) {
+            toplananBagis = BigDecimal.ZERO;
+        }
+
+        BigDecimal onaylananHarcamalar = harcamaRepository.kampanyaToplamHarcamaTutari(
+                kampanya.getId(),
+                HarcamaDurumu.ONAYLANDI,
+                kampanya.getParaBirimi()
+        );
+        if (onaylananHarcamalar == null) {
+            onaylananHarcamalar = BigDecimal.ZERO;
+        }
+
+        BigDecimal gerceklesenHarcamalar = harcamaRepository.kampanyaToplamHarcamaTutari(
+                kampanya.getId(),
+                HarcamaDurumu.GERCEKLESTI,
+                kampanya.getParaBirimi()
+        );
+        if (gerceklesenHarcamalar == null) {
+            gerceklesenHarcamalar = BigDecimal.ZERO;
+        }
+
+        BigDecimal bekleyenHarcamalar = harcamaRepository.kampanyaToplamHarcamaTutari(
+                kampanya.getId(),
+                HarcamaDurumu.BEKLEMEDE,
+                kampanya.getParaBirimi()
+        );
+        if (bekleyenHarcamalar == null) {
+            bekleyenHarcamalar = BigDecimal.ZERO;
+        }
+
+        BigDecimal toplamBaglanmisHarcamalar = onaylananHarcamalar
+                .add(gerceklesenHarcamalar)
+                .add(bekleyenHarcamalar);
+
+        BigDecimal kalanBakiye = toplananBagis.subtract(toplamBaglanmisHarcamalar);
+        if (kalanBakiye.compareTo(BigDecimal.ZERO) < 0) {
+            kalanBakiye = BigDecimal.ZERO;
+        }
+
+        if (request.tutar().compareTo(kalanBakiye) > 0) {
+            throw new IllegalArgumentException(
+                    "Yetersiz kampanya bütçesi! Talep edilen tutar: " + request.tutar()
+                            + " " + kampanya.getParaBirimi() + ", kalan kullanılabilir bakiye: "
+                            + kalanBakiye + " " + kampanya.getParaBirimi()
             );
         }
 

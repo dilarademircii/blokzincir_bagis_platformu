@@ -3,7 +3,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/blokzincir_bagis_db
     username: postgres
-    password: 1234
+    password: ${DB_PASSWORD}
 
   jpa:
     hibernate:
