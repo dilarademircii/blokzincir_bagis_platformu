@@ -1,6 +1,7 @@
 
 package com.proje.blokzincirbagisplatformu.service.impl;
-
+import com.proje.blokzincirbagisplatformu.model.enums.*;
+import com.proje.blokzincirbagisplatformu.service.BildirimService;
 import com.proje.blokzincirbagisplatformu.dto.request.BagisRequest;
 import com.proje.blokzincirbagisplatformu.exception.EntityNotFoundException;
 import com.proje.blokzincirbagisplatformu.model.Bagis;
@@ -8,12 +9,6 @@ import com.proje.blokzincirbagisplatformu.model.BlockchainIslem;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.Kampanya;
 import com.proje.blokzincirbagisplatformu.model.Kullanici;
-import com.proje.blokzincirbagisplatformu.model.enums.BagisDurumu;
-import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemDurumu;
-import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemTuru;
-import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
-import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
-import com.proje.blokzincirbagisplatformu.model.enums.KampanyaDurumu;
 import com.proje.blokzincirbagisplatformu.repository.BagisRepository;
 import com.proje.blokzincirbagisplatformu.repository.BlockchainIslemRepository;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
@@ -21,8 +16,6 @@ import com.proje.blokzincirbagisplatformu.repository.KampanyaRepository;
 import com.proje.blokzincirbagisplatformu.repository.KullaniciRepository;
 import com.proje.blokzincirbagisplatformu.service.BagisService;
 import com.proje.blokzincirbagisplatformu.service.BagisSozlesmesiService;
-import com.proje.blokzincirbagisplatformu.service.impl.TemelServiceImpl;
-
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -62,7 +55,7 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
     private final KampanyaRepository kampanyaRepository;
     private final KullaniciRepository kullaniciRepository;
     private final CuzdanRepository cuzdanRepository;
-
+    private final BildirimService bildirimService;
     @Autowired
     private BagisSozlesmesiService bagisSozlesmesiService;
 
@@ -87,13 +80,15 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
             BagisRepository bagisRepository,
             KampanyaRepository kampanyaRepository,
             KullaniciRepository kullaniciRepository,
-            CuzdanRepository cuzdanRepository
+            CuzdanRepository cuzdanRepository,
+            BildirimService bildirimService
     ) {
         super(bagisRepository);
         this.bagisRepository = bagisRepository;
         this.kampanyaRepository = kampanyaRepository;
         this.kullaniciRepository = kullaniciRepository;
         this.cuzdanRepository = cuzdanRepository;
+        this.bildirimService = bildirimService;
     }
 
     @Override
@@ -187,6 +182,13 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
         bagis.setDurum(BagisDurumu.BEKLEMEDE);
 
         Bagis kaydedilenBagis = bagisRepository.save(bagis);
+        // Bağışçıya başarılı bağış bildirimi gönder.
+        bildirimService.bildirimOlustur(
+                bagis.getBagisci().getId(),
+                "Bağışınız Başarıyla Tamamlandı",
+                "Bağışınız Sepolia blockchain ağı üzerinde doğrulandı.",
+                BildirimTuru.BAGIS
+        );
 
         // İlişkili verileri EntityGraph ile yeniden yükle.
         return bagisRepository.findById(kaydedilenBagis.getId())

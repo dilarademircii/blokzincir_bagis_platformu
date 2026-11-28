@@ -3,10 +3,13 @@ package com.proje.blokzincirbagisplatformu.controller;
 
 import com.proje.blokzincirbagisplatformu.dto.request.KanitBelgesiRequest;
 import com.proje.blokzincirbagisplatformu.dto.response.KanitBelgesiResponse;
-import com.proje.blokzincirbagisplatformu.model.KanitBelgesi;
 import com.proje.blokzincirbagisplatformu.model.enums.BelgeTuru;
 import com.proje.blokzincirbagisplatformu.service.KanitBelgesiDosyaService;
 import com.proje.blokzincirbagisplatformu.service.KanitBelgesiService;
+
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import jakarta.validation.Valid;
 
@@ -46,8 +49,20 @@ public class KanitBelgesiController {
     // 1. Kanıt belgesi yükle
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<KanitBelgesiResponse> belgeYukle(
+
             @RequestPart("dosya") MultipartFile dosya,
-            @Valid @RequestPart("bilgiler") KanitBelgesiRequest request,
+
+            @Parameter(
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(
+                                    implementation = KanitBelgesiRequest.class
+                            )
+                    )
+            )
+            @Valid
+            @RequestPart("bilgiler") KanitBelgesiRequest request,
+
             @AuthenticationPrincipal String cuzdanAdresi
     ) {
         KanitBelgesiResponse response =
@@ -64,7 +79,7 @@ public class KanitBelgesiController {
 
     // 2. Harcamaya ait kanıt belgelerini listele
     @GetMapping("/harcama/{harcamaId}")
-    public ResponseEntity<List<KanitBelgesi>> harcamaBelgeleriniGetir(
+    public ResponseEntity<List<KanitBelgesiResponse>> harcamaBelgeleriniGetir(
             @PathVariable Long harcamaId
     ) {
         return ResponseEntity.ok(
@@ -74,7 +89,7 @@ public class KanitBelgesiController {
 
     // 3. Belge detayını getir
     @GetMapping("/{belgeId}")
-    public ResponseEntity<KanitBelgesi> belgeDetayiniGetir(
+    public ResponseEntity<KanitBelgesiResponse> belgeDetayiniGetir(
             @PathVariable Long belgeId
     ) {
         return kanitBelgesiService.detayliGetir(belgeId)
@@ -84,7 +99,7 @@ public class KanitBelgesiController {
 
     // 4. Dosya hash bilgisine göre belgeleri getir
     @GetMapping("/hash/{dosyaHash}")
-    public ResponseEntity<List<KanitBelgesi>> hashIleGetir(
+    public ResponseEntity<List<KanitBelgesiResponse>> hashIleGetir(
             @PathVariable String dosyaHash
     ) {
         return ResponseEntity.ok(
@@ -94,7 +109,7 @@ public class KanitBelgesiController {
 
     // 5. Yükleyen kullanıcıya göre belgeleri getir
     @GetMapping("/kullanici/{kullaniciId}")
-    public ResponseEntity<Page<KanitBelgesi>> kullaniciBelgeleriniGetir(
+    public ResponseEntity<Page<KanitBelgesiResponse>> kullaniciBelgeleriniGetir(
             @PathVariable Long kullaniciId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
@@ -111,7 +126,7 @@ public class KanitBelgesiController {
 
     // 6. Belge türüne göre listele
     @GetMapping("/tur/{belgeTuru}")
-    public ResponseEntity<Page<KanitBelgesi>> belgeTuruneGoreGetir(
+    public ResponseEntity<Page<KanitBelgesiResponse>> belgeTuruneGoreGetir(
             @PathVariable BelgeTuru belgeTuru,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
@@ -128,7 +143,7 @@ public class KanitBelgesiController {
 
     // 7. Harcama ve belge türüne göre listele
     @GetMapping("/harcama/{harcamaId}/tur/{belgeTuru}")
-    public ResponseEntity<List<KanitBelgesi>> harcamaVeTuruneGoreGetir(
+    public ResponseEntity<List<KanitBelgesiResponse>> harcamaVeTuruneGoreGetir(
             @PathVariable Long harcamaId,
             @PathVariable BelgeTuru belgeTuru
     ) {
@@ -142,7 +157,7 @@ public class KanitBelgesiController {
 
     // 8. Tarih aralığına göre listele
     @GetMapping("/tarih-araligi")
-    public ResponseEntity<Page<KanitBelgesi>> tarihAraliginaGoreGetir(
+    public ResponseEntity<Page<KanitBelgesiResponse>> tarihAraliginaGoreGetir(
             @RequestParam LocalDateTime baslangic,
             @RequestParam LocalDateTime bitis,
             @RequestParam(defaultValue = "0") int page,
@@ -211,13 +226,14 @@ public class KanitBelgesiController {
                         cuzdanAdresi
                 );
 
-        KanitBelgesi belge = kanitBelgesiService.detayliGetir(belgeId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Kanıt belgesi bulunamadı."
-                ));
+        KanitBelgesiResponse belge =
+                kanitBelgesiService.detayliGetir(belgeId)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Kanıt belgesi bulunamadı."
+                        ));
 
         String mimeType = kanitBelgesiDosyaService.mimeTypeGetir(
-                belge.getDosyaAdi()
+                belge.dosyaAdi()
         );
 
         ByteArrayResource resource =
@@ -229,7 +245,7 @@ public class KanitBelgesiController {
                         HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment()
                                 .filename(
-                                        belge.getDosyaAdi(),
+                                        belge.dosyaAdi(),
                                         StandardCharsets.UTF_8
                                 )
                                 .build()
@@ -239,6 +255,7 @@ public class KanitBelgesiController {
                 .body(resource);
     }
 
+    // Sayfalama oluştur
     private Pageable sayfalamaOlustur(int page, int size) {
 
         if (page < 0 || size < 1 || size > 100) {
@@ -255,4 +272,3 @@ public class KanitBelgesiController {
         );
     }
 }
-

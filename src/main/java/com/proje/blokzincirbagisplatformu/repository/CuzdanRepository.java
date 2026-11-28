@@ -16,7 +16,14 @@ public interface CuzdanRepository extends JpaRepository<Cuzdan, Long> {
 
     boolean existsByCuzdanAdresiIgnoreCase(String cuzdanAdresi);
 
-    Optional<Cuzdan> findByCuzdanAdresiIgnoreCase(String cuzdanAdresi);
+    @Query("""
+        SELECT c FROM Cuzdan c
+        JOIN FETCH c.kullanici
+        WHERE LOWER(c.cuzdanAdresi) = LOWER(:cuzdanAdresi)
+        """)
+    Optional<Cuzdan> findByCuzdanAdresiIgnoreCase(
+            @Param("cuzdanAdresi") String cuzdanAdresi
+    );
 
     List<Cuzdan> findByKullanici_Id(Long kullaniciId);
 

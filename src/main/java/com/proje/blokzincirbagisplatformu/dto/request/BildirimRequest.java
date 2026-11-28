@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 public record BildirimRequest(
 
         @NotBlank(message = "Bildirim başlığı boş bırakılamaz.")
-        @Size(max = 255)
+        @Size(max = 150, message = "Bildirim başlığı en fazla 150 karakter olabilir.")
         String baslik,
 
         @NotBlank(message = "Bildirim mesajı boş bırakılamaz.")

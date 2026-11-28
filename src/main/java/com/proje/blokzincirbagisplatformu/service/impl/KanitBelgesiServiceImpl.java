@@ -30,7 +30,8 @@ import java.util.Optional;
 
 @Service
 @Transactional
-public class KanitBelgesiServiceImpl extends TemelServiceImpl<KanitBelgesi>
+public class KanitBelgesiServiceImpl
+        extends TemelServiceImpl<KanitBelgesi>
         implements KanitBelgesiService {
 
     private final KanitBelgesiRepository kanitBelgesiRepository;
@@ -54,6 +55,7 @@ public class KanitBelgesiServiceImpl extends TemelServiceImpl<KanitBelgesi>
         this.cuzdanRepository = cuzdanRepository;
     }
 
+    // 1. Kanıt belgesi yükle
     @Override
     public KanitBelgesiResponse belgeYukle(
             MultipartFile dosya,
@@ -66,7 +68,8 @@ public class KanitBelgesiServiceImpl extends TemelServiceImpl<KanitBelgesi>
             );
         }
 
-        if (request == null || request.harcamaId() == null
+        if (request == null
+                || request.harcamaId() == null
                 || request.belgeTuru() == null) {
             throw new IllegalArgumentException(
                     "Harcama ve belge türü bilgileri zorunludur."
@@ -109,6 +112,8 @@ public class KanitBelgesiServiceImpl extends TemelServiceImpl<KanitBelgesi>
                         "Harcama bulunamadı."
                 ));
 
+        // Kurum yöneticisi yalnızca kendi kurumunun
+        // harcamalarına belge yükleyebilir.
         if (rol == KullaniciRol.KURUM_YONETICISI) {
 
             if (kullanici.getKurum() == null
@@ -149,6 +154,7 @@ public class KanitBelgesiServiceImpl extends TemelServiceImpl<KanitBelgesi>
             return kanitBelgesiMapper.entityToResponse(kaydedilenBelge);
 
         } catch (RuntimeException e) {
+
             try {
                 kanitBelgesiDosyaService.dosyaSil(
                         kaydedilenDosya.dosyaYolu()
@@ -161,81 +167,109 @@ public class KanitBelgesiServiceImpl extends TemelServiceImpl<KanitBelgesi>
         }
     }
 
+    // 2. Dosya hash'i kayıtlı mı?
     @Override
     @Transactional(readOnly = true)
     public boolean dosyaHashKayitliMi(String dosyaHash) {
         return kanitBelgesiRepository.existsByDosyaHash(dosyaHash);
     }
 
+    // 3. Hash üzerinden belgeleri getir
     @Override
     @Transactional(readOnly = true)
-    public List<KanitBelgesi> dosyaHashIleGetir(String dosyaHash) {
-        return kanitBelgesiRepository.findByDosyaHash(dosyaHash);
+    public List<KanitBelgesiResponse> dosyaHashIleGetir(
+            String dosyaHash
+    ) {
+        return kanitBelgesiRepository.findByDosyaHash(dosyaHash)
+                .stream()
+                .map(kanitBelgesiMapper::entityToResponse)
+                .toList();
     }
 
+    // 4. Harcamaya ait belgeleri getir
     @Override
     @Transactional(readOnly = true)
-    public List<KanitBelgesi> harcamaIdIleGetir(Long harcamaId) {
-        return kanitBelgesiRepository.findByHarcama_Id(harcamaId);
+    public List<KanitBelgesiResponse> harcamaIdIleGetir(
+            Long harcamaId
+    ) {
+        return kanitBelgesiRepository.findByHarcama_Id(harcamaId)
+                .stream()
+                .map(kanitBelgesiMapper::entityToResponse)
+                .toList();
     }
 
+    // 5. Yükleyen kullanıcıya göre sayfalı listele
     @Override
     @Transactional(readOnly = true)
-    public Page<KanitBelgesi> yukleyenIdIleGetir(
+    public Page<KanitBelgesiResponse> yukleyenIdIleGetir(
             Long kullaniciId,
             Pageable pageable
     ) {
         return kanitBelgesiRepository.findByYukleyen_Id(
-                kullaniciId, pageable
-        );
+                kullaniciId,
+                pageable
+        ).map(kanitBelgesiMapper::entityToResponse);
     }
 
+    // 6. Belge türüne göre sayfalı listele
     @Override
     @Transactional(readOnly = true)
-    public Page<KanitBelgesi> belgeTuruIleGetir(
+    public Page<KanitBelgesiResponse> belgeTuruIleGetir(
             BelgeTuru belgeTuru,
             Pageable pageable
     ) {
         return kanitBelgesiRepository.findByBelgeTuru(
-                belgeTuru, pageable
-        );
+                belgeTuru,
+                pageable
+        ).map(kanitBelgesiMapper::entityToResponse);
     }
 
+    // 7. Harcama ve belge türüne göre listele
     @Override
     @Transactional(readOnly = true)
-    public List<KanitBelgesi> harcamaVeBelgeTuruIleGetir(
+    public List<KanitBelgesiResponse> harcamaVeBelgeTuruIleGetir(
             Long harcamaId,
             BelgeTuru belgeTuru
     ) {
         return kanitBelgesiRepository.findByHarcama_IdAndBelgeTuru(
-                harcamaId, belgeTuru
-        );
+                        harcamaId,
+                        belgeTuru
+                ).stream()
+                .map(kanitBelgesiMapper::entityToResponse)
+                .toList();
     }
 
+    // 8. Yüklenme tarihi aralığına göre listele
     @Override
     @Transactional(readOnly = true)
-    public Page<KanitBelgesi> tarihAraligiIleGetir(
+    public Page<KanitBelgesiResponse> tarihAraligiIleGetir(
             LocalDateTime baslangic,
             LocalDateTime bitis,
             Pageable pageable
     ) {
         return kanitBelgesiRepository.findByYuklenmeTarihiBetween(
-                baslangic, bitis, pageable
-        );
+                baslangic,
+                bitis,
+                pageable
+        ).map(kanitBelgesiMapper::entityToResponse);
     }
 
+    // 9. Harcamanın kanıt belgesi var mı?
     @Override
     @Transactional(readOnly = true)
     public boolean harcamaBelgesiVarMi(Long harcamaId) {
         return kanitBelgesiRepository.existsByHarcama_Id(harcamaId);
     }
 
+    // 10. Belge detayını getir
     @Override
     @Transactional(readOnly = true)
-    public Optional<KanitBelgesi> detayliGetir(Long belgeId) {
-        return kanitBelgesiRepository.belgeDetayiniGetir(belgeId);
+    public Optional<KanitBelgesiResponse> detayliGetir(Long belgeId) {
+        return kanitBelgesiRepository.belgeDetayiniGetir(belgeId)
+                .map(kanitBelgesiMapper::entityToResponse);
     }
 
+    // 11. Kullanıcı belirli harcamaya belge yüklemiş mi?
     @Override
     @Transactional(readOnly = true)
     public boolean kullaniciHarcamaBelgesiVarMi(
@@ -244,16 +278,19 @@ public class KanitBelgesiServiceImpl extends TemelServiceImpl<KanitBelgesi>
     ) {
         return kanitBelgesiRepository
                 .existsByHarcama_IdAndYukleyen_Id(
-                        harcamaId, kullaniciId
+                        harcamaId,
+                        kullaniciId
                 );
     }
 
+    // 12. Harcamaya yüklenen belge sayısı
     @Override
     @Transactional(readOnly = true)
     public long harcamaBelgeSayisi(Long harcamaId) {
         return kanitBelgesiRepository.countByHarcama_Id(harcamaId);
     }
 
+    // 13. Kanıt belgesi dosyasını indir
     @Override
     @Transactional(readOnly = true)
     public byte[] belgeDosyasiniIndir(
@@ -303,6 +340,8 @@ public class KanitBelgesiServiceImpl extends TemelServiceImpl<KanitBelgesi>
             );
         }
 
+        // Kurum yöneticisi yalnızca kendi kurumunun
+        // harcamalarına ait belgeleri indirebilir.
         if (rol == KullaniciRol.KURUM_YONETICISI) {
 
             if (kullanici.getKurum() == null
@@ -310,8 +349,10 @@ public class KanitBelgesiServiceImpl extends TemelServiceImpl<KanitBelgesi>
                     || belge.getHarcama().getKampanya() == null
                     || belge.getHarcama().getKampanya().getKurum() == null
                     || !kullanici.getKurum().getId().equals(
-                    belge.getHarcama().getKampanya()
-                            .getKurum().getId()
+                    belge.getHarcama()
+                            .getKampanya()
+                            .getKurum()
+                            .getId()
             )) {
                 throw new IllegalArgumentException(
                         "Yalnızca kendi kurumunuza ait belgeleri "
