@@ -122,6 +122,7 @@ public class KullaniciController {
 
     // E-posta kayıtlı mı kontrol et
     @GetMapping("/email-kontrol")
+    @PreAuthorize("hasRole('SISTEM_YONETICISI')")
     public ResponseEntity<Boolean> emailKayitliMi(
             @RequestParam String email) {
 

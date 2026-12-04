@@ -1,5 +1,6 @@
 package com.proje.blokzincirbagisplatformu.controller;
 
+import com.proje.blokzincirbagisplatformu.exception.EntityNotFoundException;
 import com.proje.blokzincirbagisplatformu.dto.request.TedarikciRequest;
 import com.proje.blokzincirbagisplatformu.dto.request.TedarikciGuncelleRequest;
 import com.proje.blokzincirbagisplatformu.dto.response.TedarikciResponse;
@@ -65,8 +66,8 @@ public class TedarikciController {
         Tedarikci tedarikci =
                 tedarikciService.idIleGetir(id)
                         .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Tedarikçi bulunamadı. ID: " + id
+                                new EntityNotFoundException(
+                                        "Tedarikçi bulunamadı."
                                 )
                         );
 
@@ -85,8 +86,8 @@ public class TedarikciController {
         Tedarikci mevcut =
                 tedarikciService.idIleGetir(id)
                         .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Tedarikçi bulunamadı. ID: " + id
+                                new EntityNotFoundException(
+                                        "Tedarikçi bulunamadı."
                                 )
                         );
 

@@ -4,6 +4,7 @@ import com.proje.blokzincirbagisplatformu.dto.request.KampanyaRequest;
 import com.proje.blokzincirbagisplatformu.dto.request.KampanyaKararRequest;
 import com.proje.blokzincirbagisplatformu.dto.request.KampanyaGuncelleRequest;
 import com.proje.blokzincirbagisplatformu.dto.response.KampanyaResponse;
+import com.proje.blokzincirbagisplatformu.exception.EntityNotFoundException;
 import com.proje.blokzincirbagisplatformu.mapper.KampanyaMapper;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.Kampanya;
@@ -137,7 +138,8 @@ public class KampanyaController {
 
         Kampanya kampanya = kampanyaService.erisilebilirKampanyaGetir(
                         id, cuzdanAdresi)
-                .orElseThrow(() -> new RuntimeException("Kampanya bulunamadı. ID: " + id));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Kampanya bulunamadı."));
 
         KampanyaResponse response = kampanyaMapper.entityToResponse(kampanya);
 

@@ -126,4 +126,45 @@ class JwtServiceTest {
 
         assertFalse(jwtService.tokenGecerliMi(""));
     }
+
+    @Test
+    @DisplayName("Süresi dolmuş JWT geçersiz olmalıdır")
+    void tokenGecerliMi_ExpiredToken_ShouldReturnFalse() {
+        Date now = new Date();
+        String expiredToken = Jwts.builder()
+                .subject(testWallet)
+                .claim(JwtService.ROL_CLAIM, KullaniciRol.BAGISCI.name())
+                .issuedAt(new Date(now.getTime() - 10_000))
+                .expiration(new Date(now.getTime() - 1_000))
+                .signWith(Keys.hmacShaKeyFor(
+                        secretKey.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        assertFalse(jwtService.tokenGecerliMi(expiredToken));
+        assertNull(jwtService.tokenIleRolGetir(expiredToken));
+    }
+
+    @Test
+    @DisplayName("İmza içeriği değiştirilmiş JWT geçersiz olmalıdır")
+    void tokenGecerliMi_TamperedToken_ShouldReturnFalse() {
+        String token = jwtService.generateToken(testWallet, KullaniciRol.BAGISCI);
+        String tamperedToken = token.substring(0, token.length() - 2)
+                + (token.endsWith("a") ? "b" : "a");
+
+        assertFalse(jwtService.tokenGecerliMi(tamperedToken));
+    }
+
+    @Test
+    @DisplayName("Farklı secret ile imzalanmış JWT geçersiz olmalıdır")
+    void tokenGecerliMi_WrongSecret_ShouldReturnFalse() {
+        String token = jwtService.generateToken(testWallet, KullaniciRol.BAGISCI);
+        JwtService otherService = new JwtService();
+        ReflectionTestUtils.setField(
+                otherService,
+                "secretKey",
+                "another-test-secret-that-is-also-long-enough-for-hmac-256");
+        ReflectionTestUtils.setField(otherService, "expiration", expiration);
+
+        assertFalse(otherService.tokenGecerliMi(token));
+    }
 }

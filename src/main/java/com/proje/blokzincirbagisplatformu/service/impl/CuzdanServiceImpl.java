@@ -27,6 +27,7 @@ import jakarta.persistence.EntityNotFoundException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.security.SignatureException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
@@ -347,7 +348,7 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
     public String nonceOlustur(String cuzdanAdresi) {
 
         Cuzdan cuzdan = cuzdanRepository
-                .findByCuzdanAdresiIgnoreCase(cuzdanAdresi)
+                .findByCuzdanAdresiIgnoreCaseForUpdate(cuzdanAdresi)
                 .orElseThrow(() ->
                         new EntityNotFoundException(
                                 "Cüzdan bulunamadı."
@@ -394,7 +395,7 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
     ) {
 
         Cuzdan cuzdan = cuzdanRepository
-                .findByCuzdanAdresiIgnoreCase(cuzdanAdresi)
+                .findByCuzdanAdresiIgnoreCaseForUpdate(cuzdanAdresi)
                 .orElseThrow(() ->
                         new EntityNotFoundException(
                                 "Cüzdan bulunamadı."
@@ -423,9 +424,11 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
             );
         }
 
-        if (cuzdan.getNonceOlusturmaTarihi()
-                .plusMinutes(NONCE_GECERLILIK_DAKIKASI)
-                .isBefore(LocalDateTime.now())) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime nonceExpiresAt = cuzdan.getNonceOlusturmaTarihi()
+                .plusMinutes(NONCE_GECERLILIK_DAKIKASI);
+        if (cuzdan.getNonceOlusturmaTarihi().isAfter(now)
+                || !now.isBefore(nonceExpiresAt)) {
             throw new IllegalArgumentException(
                     "Nonce süresi dolmuş. Yeniden nonce oluşturun."
             );
@@ -437,6 +440,7 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
             );
         }
 
+        final String recoveredAddress;
         try {
             byte[] imzaBytes = Numeric.hexStringToByteArray(imza);
 
@@ -449,34 +453,20 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
             byte[] mesajBytes =
                     imzalananMesaj.getBytes(StandardCharsets.UTF_8);
 
+            byte v = imzaBytes[64];
+            if (v == 0 || v == 1) {
+                v += 27;
+            }
+            if (v != 27 && v != 28) {
+                throw new IllegalArgumentException(
+                        "Geçersiz Ethereum imza doğrulama değeri."
+                );
+            }
+
             Sign.SignatureData signatureData = new Sign.SignatureData(
-                    imzaBytes[64],
-                    new byte[]{
-                            imzaBytes[0], imzaBytes[1], imzaBytes[2],
-                            imzaBytes[3], imzaBytes[4], imzaBytes[5],
-                            imzaBytes[6], imzaBytes[7], imzaBytes[8],
-                            imzaBytes[9], imzaBytes[10], imzaBytes[11],
-                            imzaBytes[12], imzaBytes[13], imzaBytes[14],
-                            imzaBytes[15], imzaBytes[16], imzaBytes[17],
-                            imzaBytes[18], imzaBytes[19], imzaBytes[20],
-                            imzaBytes[21], imzaBytes[22], imzaBytes[23],
-                            imzaBytes[24], imzaBytes[25], imzaBytes[26],
-                            imzaBytes[27], imzaBytes[28], imzaBytes[29],
-                            imzaBytes[30], imzaBytes[31]
-                    },
-                    new byte[]{
-                            imzaBytes[32], imzaBytes[33], imzaBytes[34],
-                            imzaBytes[35], imzaBytes[36], imzaBytes[37],
-                            imzaBytes[38], imzaBytes[39], imzaBytes[40],
-                            imzaBytes[41], imzaBytes[42], imzaBytes[43],
-                            imzaBytes[44], imzaBytes[45], imzaBytes[46],
-                            imzaBytes[47], imzaBytes[48], imzaBytes[49],
-                            imzaBytes[50], imzaBytes[51], imzaBytes[52],
-                            imzaBytes[53], imzaBytes[54], imzaBytes[55],
-                            imzaBytes[56], imzaBytes[57], imzaBytes[58],
-                            imzaBytes[59], imzaBytes[60], imzaBytes[61],
-                            imzaBytes[62], imzaBytes[63]
-                    }
+                    v,
+                    java.util.Arrays.copyOfRange(imzaBytes, 0, 32),
+                    java.util.Arrays.copyOfRange(imzaBytes, 32, 64)
             );
 
             BigInteger publicKey = Sign.signedPrefixedMessageToKey(
@@ -484,35 +474,31 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
                     signatureData
             );
 
-            String kurtarilanAdres = "0x" + Keys.getAddress(publicKey);
-
-            if (!kurtarilanAdres.equalsIgnoreCase(cuzdan.getCuzdanAdresi())) {
-                throw new IllegalArgumentException(
-                        "MetaMask imzası cüzdan adresiyle eşleşmiyor."
-                );
-            }
-
-            cuzdan.setDurum(CuzdanDurumu.DOGRULANDI);
-            cuzdan.setDogrulamaTarihi(LocalDateTime.now());
-
-            // Nonce tekrar kullanılamaz.
-            cuzdan.setNonce(null);
-            cuzdan.setNonceOlusturmaTarihi(null);
-
-            cuzdanRepository.save(cuzdan);
-
-            return jwtService.generateToken(
-                    cuzdan.getCuzdanAdresi(),
-                    kullanici.getRol()
-            );
-
-        } catch (IllegalArgumentException e) {
-            throw e;
-        } catch (Exception e) {
+            recoveredAddress = "0x" + Keys.getAddress(publicKey);
+        } catch (IllegalArgumentException | SignatureException exception) {
             throw new IllegalArgumentException(
                     "MetaMask imzası doğrulanamadı."
             );
         }
+
+        if (!recoveredAddress.equalsIgnoreCase(cuzdan.getCuzdanAdresi())) {
+            throw new IllegalArgumentException(
+                    "MetaMask imzası doğrulanamadı."
+            );
+        }
+
+        cuzdan.setDurum(CuzdanDurumu.DOGRULANDI);
+        cuzdan.setDogrulamaTarihi(LocalDateTime.now());
+
+        // Nonce tekrar kullanılamaz.
+        cuzdan.setNonce(null);
+        cuzdan.setNonceOlusturmaTarihi(null);
+        cuzdanRepository.save(cuzdan);
+
+        return jwtService.generateToken(
+                cuzdan.getCuzdanAdresi(),
+                kullanici.getRol()
+        );
     }
 
     private Cuzdan cuzdanGetir(Long cuzdanId) {

@@ -12,6 +12,7 @@ import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -226,8 +227,10 @@ public class CuzdanController {
     // MetaMask doğrulaması için nonce oluşturma
     @PostMapping("/nonce")
     public ResponseEntity<NonceResponse> nonceOlustur(
-            @Valid @RequestBody NonceRequest request
+            @Valid @RequestBody NonceRequest request,
+            @AuthenticationPrincipal String authenticatedWallet
     ) {
+        kendiCuzdaniOlmali(request.cuzdanAdresi(), authenticatedWallet);
         String nonce = cuzdanService.nonceOlustur(
                 request.cuzdanAdresi()
         );
@@ -240,8 +243,10 @@ public class CuzdanController {
     // MetaMask imzasını doğrulama ve JWT üretme
     @PostMapping("/imza-dogrula")
     public ResponseEntity<TokenResponse> imzaDogrula(
-            @Valid @RequestBody ImzaDogrulaRequest request
+            @Valid @RequestBody ImzaDogrulaRequest request,
+            @AuthenticationPrincipal String authenticatedWallet
     ) {
+        kendiCuzdaniOlmali(request.cuzdanAdresi(), authenticatedWallet);
         String token = cuzdanService.imzaDogrulaVeTokenUret(
                 request.cuzdanAdresi(),
                 request.imzalananMesaj(),
@@ -251,6 +256,16 @@ public class CuzdanController {
         return ResponseEntity.ok(
                 new TokenResponse(token)
         );
+    }
+
+    private void kendiCuzdaniOlmali(
+            String requestedWallet,
+            String authenticatedWallet
+    ) {
+        if (authenticatedWallet == null
+                || !authenticatedWallet.equalsIgnoreCase(requestedWallet)) {
+            throw new AccessDeniedException("Yetkisiz erişim.");
+        }
     }
 
     // Cüzdan silme - Sadece Sistem Yöneticisi

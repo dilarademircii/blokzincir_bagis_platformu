@@ -64,7 +64,7 @@ must not be treated as a successful login.
 | GET | `/api/kullanicilar` | → `KullaniciResponse[]` | SISTEM_YONETICISI |
 | GET | `/api/kullanicilar/{id}` | → `KullaniciResponse` | Self or SISTEM_YONETICISI |
 | GET | `/api/kullanicilar/email?email=...` | → `KullaniciResponse` | SISTEM_YONETICISI |
-| GET | `/api/kullanicilar/email-kontrol?email=...` | → boolean | JWT |
+| GET | `/api/kullanicilar/email-kontrol?email=...` | → boolean | SISTEM_YONETICISI |
 | GET | `/api/kullanicilar/hesap-durumu?hesapDurumu=...` | → `Page<KullaniciResponse>` | SISTEM_YONETICISI |
 | GET | `/api/kullanicilar/rol?rol=...` | → `Page<KullaniciResponse>` | SISTEM_YONETICISI |
 | GET | `/api/kullanicilar/kurum/{kurumId}` | → `Page<KullaniciResponse>` | Own KURUM_YONETICISI institution or SISTEM_YONETICISI |

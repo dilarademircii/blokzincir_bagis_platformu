@@ -1,6 +1,7 @@
 
 package com.proje.blokzincirbagisplatformu.controller;
 
+import com.proje.blokzincirbagisplatformu.exception.EntityNotFoundException;
 import com.proje.blokzincirbagisplatformu.mapper.HarcamaMapper;
 import com.proje.blokzincirbagisplatformu.model.Harcama;
 import com.proje.blokzincirbagisplatformu.model.enums.HarcamaDurumu;
@@ -100,8 +101,8 @@ public class HarcamaController {
 
         Harcama harcama = harcamaService.detayliGetir(id, cuzdanAdresi)
                 .orElseThrow(() ->
-                        new RuntimeException(
-                                "Harcama bulunamadı: " + id
+                        new EntityNotFoundException(
+                                "Harcama bulunamadı."
                         )
                 );
 

@@ -11,7 +11,7 @@ import org.web3j.crypto.Sign;
 import org.web3j.utils.Numeric;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
+import java.security.SignatureException;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -31,7 +31,7 @@ public class WalletSignatureService {
     public String generateNonce(String walletAddress) {
 
         Cuzdan cuzdan = cuzdanRepository
-                .findByCuzdanAdresiIgnoreCase(walletAddress)
+                .findByCuzdanAdresiIgnoreCaseForUpdate(walletAddress)
                 .orElseThrow(() ->
                         new IllegalArgumentException(
                                 "Bu cüzdan sistemde kayıtlı değil."
@@ -63,87 +63,52 @@ public class WalletSignatureService {
             String originalMessage
     ) {
 
-        try {
+        Cuzdan cuzdan = cuzdanRepository
+                .findByCuzdanAdresiIgnoreCaseForUpdate(walletAddress)
+                .orElse(null);
 
-            Cuzdan cuzdan = cuzdanRepository
-                    .findByCuzdanAdresiIgnoreCase(walletAddress)
-                    .orElse(null);
+        if (cuzdan == null || cuzdan.getDurum() == CuzdanDurumu.IPTAL
+                || cuzdan.getNonce() == null
+                || cuzdan.getNonceOlusturmaTarihi() == null
+                || originalMessage == null
+                || signature == null
+                || signature.isBlank()
+                || !cuzdan.getNonce().equals(originalMessage)) {
+            return false;
+        }
 
-            if (cuzdan == null) {
-                return false;
-            }
-
-            // İptal edilmiş cüzdan doğrulanamaz.
-            if (cuzdan.getDurum() == CuzdanDurumu.IPTAL) {
-                return false;
-            }
-
-            // Daha önce oluşturulmuş nonce kontrolü.
-            if (cuzdan.getNonce() == null
-                    || cuzdan.getNonceOlusturmaTarihi() == null) {
-                return false;
-            }
-
-            // Gönderilen mesaj kayıtlı nonce ile aynı olmalı.
-            if (!cuzdan.getNonce().equals(originalMessage)) {
-                return false;
-            }
-
-            // Nonce 5 dakika içerisinde kullanılmalı.
-            LocalDateTime simdi = LocalDateTime.now();
-
-            long gecenDakika = Duration.between(
-                    cuzdan.getNonceOlusturmaTarihi(),
-                    simdi
-            ).toMinutes();
-
-            if (gecenDakika >= NONCE_GECERLILIK_DAKIKASI
-                    || gecenDakika < 0) {
-                cuzdan.setNonce(null);
-                cuzdan.setNonceOlusturmaTarihi(null);
-                cuzdanRepository.save(cuzdan);
-                return false;
-            }
-
-            // Ethereum adresini imzadan kurtar.
-            byte[] messageBytes = originalMessage.getBytes(
-                    StandardCharsets.UTF_8
-            );
-
-            Sign.SignatureData signatureData = parseSignature(signature);
-
-            var recoveredPublicKey =
-                    Sign.signedPrefixedMessageToKey(
-                            messageBytes,
-                            signatureData
-                    );
-
-            String recoveredAddress =
-                    "0x" + Keys.getAddress(recoveredPublicKey);
-
-            // Kurtarılan adres ile kayıtlı adres eşleşmeli.
-            if (!recoveredAddress.equalsIgnoreCase(
-                    cuzdan.getCuzdanAdresi()
-            )) {
-                return false;
-            }
-
-            // İmza doğruysa cüzdanı doğrula.
-            cuzdan.setDurum(CuzdanDurumu.DOGRULANDI);
-            cuzdan.setDogrulamaTarihi(simdi);
-
-            // Nonce tek kullanımlık olduğu için silinir.
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime expiresAt = cuzdan.getNonceOlusturmaTarihi()
+                .plusMinutes(NONCE_GECERLILIK_DAKIKASI);
+        if (cuzdan.getNonceOlusturmaTarihi().isAfter(now)
+                || !now.isBefore(expiresAt)) {
             cuzdan.setNonce(null);
             cuzdan.setNonceOlusturmaTarihi(null);
-
             cuzdanRepository.save(cuzdan);
+            return false;
+        }
 
-            return true;
+        final String recoveredAddress;
+        try {
+            var recoveredPublicKey = Sign.signedPrefixedMessageToKey(
+                    originalMessage.getBytes(StandardCharsets.UTF_8),
+                    parseSignature(signature)
+            );
+            recoveredAddress = "0x" + Keys.getAddress(recoveredPublicKey);
+        } catch (IllegalArgumentException | SignatureException exception) {
+            return false;
+        }
 
-        }catch (Exception e) {
-        e.printStackTrace();
-        return false;
-    }
+        if (!recoveredAddress.equalsIgnoreCase(cuzdan.getCuzdanAdresi())) {
+            return false;
+        }
+
+        cuzdan.setDurum(CuzdanDurumu.DOGRULANDI);
+        cuzdan.setDogrulamaTarihi(now);
+        cuzdan.setNonce(null);
+        cuzdan.setNonceOlusturmaTarihi(null);
+        cuzdanRepository.save(cuzdan);
+        return true;
     }
 
     // MetaMask imzasını R, S ve V parçalarına ayırır.

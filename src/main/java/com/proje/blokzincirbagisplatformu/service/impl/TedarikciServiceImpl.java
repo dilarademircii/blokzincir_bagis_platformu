@@ -1,6 +1,7 @@
 package com.proje.blokzincirbagisplatformu.service.impl;
 
 import com.proje.blokzincirbagisplatformu.model.Tedarikci;
+import com.proje.blokzincirbagisplatformu.exception.EntityNotFoundException;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
@@ -190,7 +191,8 @@ public class TedarikciServiceImpl extends TemelServiceImpl<Tedarikci>
                             + "etkinleştirip devre dışı bırakabilir.");
         }
         Tedarikci tedarikci = tedarikciRepository.findById(tedarikciId)
-                .orElseThrow(() -> new RuntimeException("Tedarikçi bulunamadı! ID: " + tedarikciId));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Tedarikçi bulunamadı."));
 
         tedarikci.setAktif(aktif); // Eğer entity'de setAktif metodu yoksa alan ismine göre güncelleyebilirsin
         return tedarikciRepository.save(tedarikci);
