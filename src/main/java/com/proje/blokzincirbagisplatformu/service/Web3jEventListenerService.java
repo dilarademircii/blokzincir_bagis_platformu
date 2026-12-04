@@ -156,7 +156,7 @@ public class Web3jEventListenerService {
         long minimumBlock = Math.max(
                 configuredStartBlock, latestBlock - reorgLookback + 1);
         List<BlockchainEvent> events = eventRepository
-                .findByChainIdAndBlokNumarasiGreaterThanEqualAndIslendiFalse(
+                .findByChainIdAndBlokNumarasiGreaterThanEqual(
                         SEPOLIA_CHAIN_ID, minimumBlock);
         Map<Long, String> canonicalHashes = new HashMap<>();
         for (BlockchainEvent event : events) {

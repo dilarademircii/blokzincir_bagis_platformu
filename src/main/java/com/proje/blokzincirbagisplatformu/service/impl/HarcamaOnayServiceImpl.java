@@ -112,6 +112,15 @@ public class HarcamaOnayServiceImpl implements HarcamaOnayService {
             );
         }
 
+        if (harcama.getOlusturan() != null
+                && kullanici.getId() != null
+                && kullanici.getId().equals(
+                        harcama.getOlusturan().getId())) {
+            throw new AccessDeniedException(
+                    "Harcamayı oluşturan kullanıcı kendi harcamasını onaylayamaz."
+            );
+        }
+
         if (harcamaOnayRepository.existsByHarcama_Id(harcama.getId())) {
             throw new IllegalArgumentException(
                     "Bu harcama için daha önce karar kaydı oluşturulmuş."

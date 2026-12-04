@@ -1,8 +1,12 @@
 package com.proje.blokzincirbagisplatformu.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.proje.blokzincirbagisplatformu.model.Bagis;
 import com.proje.blokzincirbagisplatformu.model.BlockchainEvent;
 import com.proje.blokzincirbagisplatformu.model.BlockchainEventTaramaDurumu;
+import com.proje.blokzincirbagisplatformu.model.BlockchainIslem;
+import com.proje.blokzincirbagisplatformu.model.enums.BagisDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemDurumu;
 import com.proje.blokzincirbagisplatformu.repository.BlockchainEventRepository;
 import com.proje.blokzincirbagisplatformu.repository.BlockchainEventTaramaDurumuRepository;
 import com.proje.blokzincirbagisplatformu.repository.BlockchainIslemRepository;
@@ -28,6 +32,8 @@ import static org.mockito.Mockito.*;
 class BlockchainEventIngestionServiceImplTest {
 
     private static final long CHAIN_ID = 11155111L;
+    private static final String CONTRACT =
+            "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd";
     private static final String BAGIS_YAPILDI_TOPIC =
             "0xfd1996b6d4813524a980dcc552786f997cc7574f6f45df84cf96778e3e6f5d48";
     private BlockchainEventRepository eventRepository;
@@ -43,7 +49,7 @@ class BlockchainEventIngestionServiceImplTest {
         islemRepository = mock(BlockchainIslemRepository.class);
         service = new BlockchainEventIngestionServiceImpl(
                 eventRepository, cursorRepository, islemRepository,
-                new ObjectMapper());
+                new ObjectMapper(), CONTRACT);
     }
 
     @Test
@@ -74,7 +80,8 @@ class BlockchainEventIngestionServiceImplTest {
         assertEquals(3L, event.getLogIndex());
         assertEquals(123L, event.getBlokNumarasi());
         assertEquals("0xblock", event.getBlockHash());
-        assertEquals("0xcontract", event.getContractAddress());
+        assertEquals("0xABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD",
+                event.getContractAddress());
         assertEquals("BagisYapildi", event.getEventAdi());
         assertEquals(false, event.getIslendi());
         assertEquals(true, event.getCanonical());
@@ -121,9 +128,79 @@ class BlockchainEventIngestionServiceImplTest {
         assertEquals(123L, cursor.getSonTarananBlok());
     }
 
+    @Test
+    void logFromUnexpectedContractIsIgnoredBeforePersistence() {
+        Log log = eventLog();
+        log.setAddress("0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
+        when(cursorRepository.findById(CHAIN_ID))
+                .thenReturn(Optional.empty());
+
+        service.kaydetVeIlerle(CHAIN_ID, List.of(log), 123L);
+
+        verify(eventRepository, never()).save(any(BlockchainEvent.class));
+    }
+
+    @Test
+    void reorgMarksPreviouslyProcessedEventNonCanonicalWithoutReversingDonation() {
+        BlockchainEvent event = new BlockchainEvent();
+        event.setId(8L);
+        event.setChainId(CHAIN_ID);
+        event.setTransactionHash("0x" + "a".repeat(64));
+        event.setLogIndex(3L);
+        event.setBlokNumarasi(123L);
+        event.setBlockHash("0x" + "b".repeat(64));
+        event.setCanonical(true);
+        event.setIslendi(true);
+        BlockchainIslem operation = new BlockchainIslem();
+        operation.setDurum(BlockchainIslemDurumu.ONAYLANDI);
+        Bagis donation = new Bagis();
+        donation.setDurum(BagisDurumu.BASARILI);
+        operation.setBagis(donation);
+        event.setBlockchainIslem(operation);
+        when(eventRepository.findByChainIdAndBlokNumarasiGreaterThanEqual(
+                CHAIN_ID, 123L)).thenReturn(List.of(event));
+
+        service.canonicalDurumunuUzlastir(
+                CHAIN_ID, 123L, "0x" + "c".repeat(64));
+
+        verify(eventRepository).save(event);
+        org.junit.jupiter.api.Assertions.assertFalse(event.getCanonical());
+        assertEquals(true, event.getIslendi());
+        assertEquals("0x" + "b".repeat(64), event.getBlockHash());
+        assertEquals(BlockchainIslemDurumu.ONAYLANDI, operation.getDurum());
+        assertEquals(BagisDurumu.BASARILI, donation.getDurum());
+        assertEquals(operation, event.getBlockchainIslem());
+    }
+
+    @Test
+    void changedBlockHashDoesNotSilentlyRecanonicalizeProcessedEvent() {
+        BlockchainEvent stored = new BlockchainEvent();
+        stored.setId(9L);
+        stored.setTransactionHash("0xtx");
+        stored.setLogIndex(3L);
+        stored.setBlokNumarasi(122L);
+        stored.setBlockHash("0xold");
+        stored.setEventVerisi("{\"old\":true}");
+        stored.setIslendi(true);
+        stored.setCanonical(true);
+        when(eventRepository
+                .findByChainIdAndTransactionHashAndLogIndex(
+                        CHAIN_ID, "0xtx", 3L))
+                .thenReturn(Optional.of(stored));
+
+        service.kaydetVeIlerle(CHAIN_ID, List.of(eventLog()), 123L);
+
+        verify(eventRepository).save(stored);
+        assertEquals(false, stored.getCanonical());
+        assertEquals(122L, stored.getBlokNumarasi());
+        assertEquals("0xold", stored.getBlockHash());
+        assertEquals("{\"old\":true}", stored.getEventVerisi());
+        assertEquals(true, stored.getIslendi());
+    }
+
     private Log eventLog() {
         Log log = new Log();
-        log.setAddress("0xcontract");
+        log.setAddress("0xABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD");
         log.setTransactionHash("0xtx");
         log.setBlockHash("0xblock");
         log.setBlockNumber(Numeric.encodeQuantity(

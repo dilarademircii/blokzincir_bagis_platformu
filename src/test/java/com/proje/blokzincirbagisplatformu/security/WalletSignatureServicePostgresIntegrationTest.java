@@ -7,6 +7,7 @@ import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.repository.KullaniciRepository;
+import com.proje.blokzincirbagisplatformu.support.TestDatabaseProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,19 +33,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
 @ActiveProfiles("test")
 class WalletSignatureServicePostgresIntegrationTest {
-
-    private static final String TEST_DATABASE_NAME =
-            "blokzincir_bagis_test_db";
-    private static final Pattern POSTGRES_JDBC_URL = Pattern.compile(
-            "^jdbc:postgresql://[^/]+/([^?]+)(?:\\?.*)?$");
 
     @Autowired
     private WalletSignatureService walletSignatureService;
@@ -69,31 +63,12 @@ class WalletSignatureServicePostgresIntegrationTest {
     static void requireDedicatedTestDatabase(
             DynamicPropertyRegistry registry
     ) {
-        for (String variable : List.of(
-                "TEST_DB_URL",
-                "TEST_DB_USERNAME",
-                "TEST_DB_PASSWORD")) {
-            String value = System.getenv(variable);
-            if (value == null || value.isBlank()) {
-                throw new IllegalStateException(
-                        variable + " must be set for PostgreSQL integration tests.");
-            }
-        }
-
-        Matcher matcher = POSTGRES_JDBC_URL.matcher(
-                System.getenv("TEST_DB_URL"));
-        if (!matcher.matches()
-                || !TEST_DATABASE_NAME.equals(matcher.group(1))) {
-            throw new IllegalStateException(
-                    "TEST_DB_URL must point to the dedicated test database.");
-        }
+        TestDatabaseProperties.register(registry);
     }
 
     @BeforeEach
     void setUp() {
-        String databaseName = jdbcTemplate.queryForObject(
-                "SELECT current_database()", String.class);
-        assertEquals(TEST_DATABASE_NAME, databaseName);
+        TestDatabaseProperties.assertDedicatedDatabase(jdbcTemplate);
         assertTrue(jdbcTemplate.queryForObject(
                 "SELECT version()", String.class).startsWith("PostgreSQL"));
 

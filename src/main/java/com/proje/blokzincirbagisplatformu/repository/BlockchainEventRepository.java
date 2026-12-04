@@ -5,6 +5,7 @@ import com.proje.blokzincirbagisplatformu.model.BlockchainEvent;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -12,7 +13,6 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.List;
 
 public interface BlockchainEventRepository
         extends JpaRepository<BlockchainEvent, Long> {
@@ -52,6 +52,11 @@ public interface BlockchainEventRepository
     // İşlenmemiş event'leri eskiden yeniye getirme
     List<BlockchainEvent> findByIslendiFalseOrderByOlusturmaTarihiAsc();
 
+    Page<BlockchainEvent> findByIslendiFalse(Pageable pageable);
+
+    Slice<BlockchainEvent> findByIslendiFalseAndIdGreaterThan(
+            Long id, Pageable pageable);
+
     // Belirli ağdaki işlenmemiş event'ler
     List<BlockchainEvent> findByChainIdAndIslendiFalseOrderByOlusturmaTarihiAsc(
             Long chainId);
@@ -75,6 +80,6 @@ public interface BlockchainEventRepository
     // İşlenmemiş event sayısı
     long countByChainIdAndIslendiFalse(Long chainId);
 
-    List<BlockchainEvent> findByChainIdAndBlokNumarasiGreaterThanEqualAndIslendiFalse(
+    List<BlockchainEvent> findByChainIdAndBlokNumarasiGreaterThanEqual(
             Long chainId, Long blokNumarasi);
 }

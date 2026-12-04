@@ -7,6 +7,7 @@ import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.Kurum;
 import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.Harcama;
+import com.proje.blokzincirbagisplatformu.model.HarcamaOnay;
 import com.proje.blokzincirbagisplatformu.model.Kampanya;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.HarcamaDurumu;
@@ -335,6 +336,52 @@ class HarcamaOnayServiceImplTest {
         verify(harcamaOnayRepository, never()).save(any());
     }
 
+    @Test
+    void expenseCreatorCannotApproveTheirOwnExpense() {
+        authenticateInstitutionManager(30L, 40L);
+        Harcama expense = harcama(1L, 30L, 40L);
+        when(harcamaRepository.harcamayiKilitliGetir(1L))
+                .thenReturn(Optional.of(expense));
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> service.harcamaKarariVer(
+                        new HarcamaOnayRequest(
+                                1L,
+                                OnayKarari.ONAYLANDI,
+                                "decision"
+                        ),
+                        WALLET_ADDRESS
+                )
+        );
+
+        verify(harcamaOnayRepository, never()).save(any());
+        verify(harcamaRepository, never()).save(any());
+    }
+
+    @Test
+    void differentInstitutionManagerCanApproveExpense() {
+        authenticateInstitutionManager(30L, 40L);
+        Harcama expense = harcama(1L, 30L, 41L);
+        HarcamaOnayRequest request = new HarcamaOnayRequest(
+                1L,
+                OnayKarari.ONAYLANDI,
+                "decision"
+        );
+        HarcamaOnay approval = new HarcamaOnay();
+        when(harcamaRepository.harcamayiKilitliGetir(1L))
+                .thenReturn(Optional.of(expense));
+        when(harcamaOnayMapper.requestToEntity(request)).thenReturn(approval);
+        when(harcamaOnayRepository.save(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.harcamaKarariVer(request, WALLET_ADDRESS);
+
+        assertEquals(HarcamaDurumu.ONAYLANDI, expense.getDurum());
+        verify(harcamaRepository).save(expense);
+        verify(harcamaOnayRepository).save(approval);
+    }
+
     private List<Runnable> readOperations() {
         return List.of(
                 () -> service.harcamaIdIleGetir(1L),
@@ -382,13 +429,35 @@ class HarcamaOnayServiceImplTest {
     }
 
     private void authenticateInstitutionManager(Long institutionId) {
+        authenticateInstitutionManager(institutionId, null);
+    }
+
+    private void authenticateInstitutionManager(
+            Long institutionId, Long userId) {
         Kullanici user = new Kullanici();
+        user.setId(userId);
         user.setRol(KullaniciRol.KURUM_YONETICISI);
         user.setHesapDurumu(HesapDurumu.AKTIF);
         Kurum institution = new Kurum();
         institution.setId(institutionId);
         user.setKurum(institution);
         authenticate(user, CuzdanDurumu.DOGRULANDI);
+    }
+
+    private Harcama harcama(
+            Long expenseId, Long institutionId, Long creatorId) {
+        Kullanici creator = new Kullanici();
+        creator.setId(creatorId);
+        Kurum institution = new Kurum();
+        institution.setId(institutionId);
+        Kampanya campaign = new Kampanya();
+        campaign.setKurum(institution);
+        Harcama expense = new Harcama();
+        expense.setId(expenseId);
+        expense.setOlusturan(creator);
+        expense.setKampanya(campaign);
+        expense.setDurum(HarcamaDurumu.BEKLEMEDE);
+        return expense;
     }
 
     private void authenticate(Kullanici user, CuzdanDurumu walletStatus) {

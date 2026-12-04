@@ -2,6 +2,7 @@ package com.proje.blokzincirbagisplatformu.controller;
 
 import com.proje.blokzincirbagisplatformu.dto.response.DenetimKaydiResponse;
 import com.proje.blokzincirbagisplatformu.service.DenetimSorguService;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -41,7 +42,7 @@ public class DenetimKaydiController {
             @RequestParam(required = false) Long kullaniciId,
             @RequestParam(required = false) String varlikTuru,
             @RequestParam(required = false) Long varlikId,
-            Pageable pageable) {
+            @ParameterObject Pageable pageable) {
         return ResponseEntity.ok(denetimSorguService.filtrele(
                 cuzdanAdresi, baslangic, bitis, islemTuru, kullaniciId,
                 varlikTuru, varlikId, pageable));

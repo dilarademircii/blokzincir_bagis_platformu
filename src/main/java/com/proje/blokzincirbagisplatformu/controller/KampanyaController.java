@@ -16,6 +16,9 @@ import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -118,16 +121,29 @@ public class KampanyaController {
     // Tüm kampanyaları listeleme (Genel erişim)
     @GetMapping
     public ResponseEntity<List<KampanyaResponse>> tumKampanyalariGetir(
-            org.springframework.data.domain.Pageable pageable) {
+            Pageable pageable) {
 
         List<KampanyaResponse> kampanyalar =
                 kampanyaService.durumaGoreGetir(
                                 com.proje.blokzincirbagisplatformu.model.enums.KampanyaDurumu.AKTIF,
-                                pageable)
+                                normalizeSwaggerSort(pageable))
                         .map(kampanyaMapper::entityToResponse)
                         .getContent();
 
         return ResponseEntity.ok(kampanyalar);
+    }
+
+    private Pageable normalizeSwaggerSort(Pageable pageable) {
+        List<Sort.Order> orders = pageable.getSort().stream()
+                .filter(order -> !order.getProperty().isBlank())
+                .filter(order -> !"[]".equals(order.getProperty()))
+                .toList();
+        if (orders.size() == pageable.getSort().stream().count()) {
+            return pageable;
+        }
+        Sort sort = orders.isEmpty() ? Sort.unsorted() : Sort.by(orders);
+        return PageRequest.of(
+                pageable.getPageNumber(), pageable.getPageSize(), sort);
     }
 
     // ID ile kampanya getirme

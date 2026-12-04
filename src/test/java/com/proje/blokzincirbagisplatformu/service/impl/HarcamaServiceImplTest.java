@@ -6,10 +6,13 @@ import com.proje.blokzincirbagisplatformu.model.Kampanya;
 import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.Kurum;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemTuru;
 import com.proje.blokzincirbagisplatformu.model.enums.HarcamaDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.repository.BagisRepository;
+import com.proje.blokzincirbagisplatformu.repository.BlockchainIslemRepository;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.repository.HarcamaRepository;
 import com.proje.blokzincirbagisplatformu.repository.KanitBelgesiRepository;
@@ -46,6 +49,8 @@ class HarcamaServiceImplTest {
     private TedarikciRepository tedarikciRepository;
     @Mock
     private BagisRepository bagisRepository;
+    @Mock
+    private BlockchainIslemRepository blockchainIslemRepository;
     @Mock
     private HarcamaMapper harcamaMapper;
     @Mock
@@ -96,6 +101,12 @@ class HarcamaServiceImplTest {
                 .thenReturn(Optional.of(expense));
         when(kanitBelgesiRepository.existsByHarcama_Id(44L))
                 .thenReturn(true);
+        when(blockchainIslemRepository
+                .existsByHarcama_IdAndIslemTuruAndDurum(
+                        44L,
+                        BlockchainIslemTuru.HARCAMA,
+                        BlockchainIslemDurumu.ONAYLANDI))
+                .thenReturn(true);
         when(harcamaRepository.harcamaDetayiniGetir(44L))
                 .thenReturn(Optional.of(expense));
 
@@ -110,9 +121,34 @@ class HarcamaServiceImplTest {
     }
 
     @Test
+    void expenseCannotBeMarkedCompleteWithoutConfirmedChainEvent() {
+        when(harcamaRepository.harcamayiKilitliGetir(44L))
+                .thenReturn(Optional.of(expense));
+        when(blockchainIslemRepository
+                .existsByHarcama_IdAndIslemTuruAndDurum(
+                        44L,
+                        BlockchainIslemTuru.HARCAMA,
+                        BlockchainIslemDurumu.ONAYLANDI))
+                .thenReturn(false);
+
+        assertThrows(IllegalArgumentException.class, () ->
+                harcamaService.gerceklesmisOlarakIsaretle(
+                        44L, "0xmanager"));
+        verify(kanitBelgesiRepository, never())
+                .existsByHarcama_Id(anyLong());
+        verify(harcamaRepository, never()).save(any(Harcama.class));
+    }
+
+    @Test
     void kanitOlmadanHarcamaGerceklesmisIsaretlenemez() {
         when(harcamaRepository.harcamayiKilitliGetir(44L))
                 .thenReturn(Optional.of(expense));
+        when(blockchainIslemRepository
+                .existsByHarcama_IdAndIslemTuruAndDurum(
+                        44L,
+                        BlockchainIslemTuru.HARCAMA,
+                        BlockchainIslemDurumu.ONAYLANDI))
+                .thenReturn(true);
         when(kanitBelgesiRepository.existsByHarcama_Id(44L))
                 .thenReturn(false);
 

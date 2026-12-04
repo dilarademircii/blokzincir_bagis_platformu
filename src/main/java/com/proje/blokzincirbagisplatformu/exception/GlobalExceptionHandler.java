@@ -6,11 +6,16 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
+
+import jakarta.validation.ConstraintViolationException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -59,6 +64,38 @@ public class GlobalExceptionHandler {
         );
 
         return ResponseEntity.badRequest().body(yanit);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<HataYaniti> okunamayanIstek(
+            HttpMessageNotReadableException ex) {
+        return badRequest(
+                "GECERSIZ_ISTEK",
+                "İstek gövdesi geçersiz JSON veya desteklenmeyen bir değer içeriyor.");
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<HataYaniti> parametreTuruUyusmazligi(
+            MethodArgumentTypeMismatchException ex) {
+        return badRequest(
+                "GECERSIZ_PARAMETRE",
+                "İstek parametresi geçersiz: " + ex.getName());
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<HataYaniti> zorunluParametreEksik(
+            MissingServletRequestParameterException ex) {
+        return badRequest(
+                "EKSIK_PARAMETRE",
+                "Zorunlu istek parametresi eksik: " + ex.getParameterName());
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<HataYaniti> parametreDogrulamaHatasi(
+            ConstraintViolationException ex) {
+        return badRequest(
+                "DOGRULAMA_HATASI",
+                "İstek parametresi doğrulaması başarısız.");
     }
 
     // -------------------------------------------------------------------------
@@ -131,5 +168,12 @@ public class GlobalExceptionHandler {
         );
 
         return ResponseEntity.internalServerError().body(yanit);
+    }
+
+    private ResponseEntity<HataYaniti> badRequest(
+            String code, String message) {
+        HataYaniti response = new HataYaniti(
+                HttpStatus.BAD_REQUEST.value(), code, message);
+        return ResponseEntity.badRequest().body(response);
     }
 }

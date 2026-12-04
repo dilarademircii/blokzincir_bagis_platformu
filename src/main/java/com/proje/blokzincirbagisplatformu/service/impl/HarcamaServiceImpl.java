@@ -10,6 +10,8 @@ import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.Tedarikci;
 import com.proje.blokzincirbagisplatformu.model.enums.BildirimTuru;
 import com.proje.blokzincirbagisplatformu.model.enums.BagisDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemTuru;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.HarcamaDurumu;
@@ -17,6 +19,7 @@ import com.proje.blokzincirbagisplatformu.model.enums.KampanyaDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.mapper.HarcamaMapper;
 import com.proje.blokzincirbagisplatformu.repository.BagisRepository;
+import com.proje.blokzincirbagisplatformu.repository.BlockchainIslemRepository;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.repository.HarcamaRepository;
 import com.proje.blokzincirbagisplatformu.repository.KanitBelgesiRepository;
@@ -46,6 +49,7 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
     private final KampanyaRepository kampanyaRepository;
     private final TedarikciRepository tedarikciRepository;
     private final BagisRepository bagisRepository;
+    private final BlockchainIslemRepository blockchainIslemRepository;
     private final HarcamaMapper harcamaMapper;
     private final KanitBelgesiRepository kanitBelgesiRepository;
     private final BildirimService bildirimService;
@@ -57,6 +61,7 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
             KampanyaRepository kampanyaRepository,
             TedarikciRepository tedarikciRepository,
             BagisRepository bagisRepository,
+            BlockchainIslemRepository blockchainIslemRepository,
             HarcamaMapper harcamaMapper,
             KanitBelgesiRepository kanitBelgesiRepository,
             BildirimService bildirimService,
@@ -69,6 +74,7 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
         this.kampanyaRepository = kampanyaRepository;
         this.tedarikciRepository = tedarikciRepository;
         this.bagisRepository = bagisRepository;
+        this.blockchainIslemRepository = blockchainIslemRepository;
         this.harcamaMapper = harcamaMapper;
         this.kanitBelgesiRepository = kanitBelgesiRepository;
         this.bildirimService = bildirimService;
@@ -307,6 +313,14 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
         if (harcama.getDurum() != HarcamaDurumu.ONAYLANDI) {
             throw new IllegalArgumentException(
                     "Yalnızca onaylanmış harcama gerçekleşti olarak işaretlenebilir.");
+        }
+        if (!blockchainIslemRepository
+                .existsByHarcama_IdAndIslemTuruAndDurum(
+                        harcamaId,
+                        BlockchainIslemTuru.HARCAMA,
+                        BlockchainIslemDurumu.ONAYLANDI)) {
+            throw new IllegalArgumentException(
+                    "A confirmed ExpenseRecorded event is required before marking this expense complete.");
         }
         if (!kanitBelgesiRepository.existsByHarcama_Id(harcamaId)) {
             throw new IllegalArgumentException(

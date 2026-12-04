@@ -85,7 +85,7 @@ class BlockchainBagisOnaylayiciTest {
     }
 
     @Test
-    void canonicalBlokDegismisseOnayliBagisBeklemeyeAlinir() {
+    void canonicalBlokDegismisseOnayliBagisBasariliKalir() {
         BlockchainIslem islem = bekleyenIslem();
         islem.setDurum(BlockchainIslemDurumu.ONAYLANDI);
         islem.setBlokHash("0xorphaned");
@@ -99,16 +99,9 @@ class BlockchainBagisOnaylayiciTest {
         );
 
         assertEquals(BlockchainIslemDurumu.BASARISIZ, islem.getDurum());
-        assertEquals(BagisDurumu.BEKLEMEDE, islem.getBagis().getDurum());
+        assertEquals(BagisDurumu.BASARILI, islem.getBagis().getDurum());
         verify(blockchainIslemRepository).save(islem);
-        verify(bagisRepository).save(islem.getBagis());
-        verify(bildirimService).bildirimOlusturBirKez(
-                7L,
-                "Bağış doğrulanamadı",
-                "Bağış işleminiz blockchain üzerinde doğrulanamadı.",
-                com.proje.blokzincirbagisplatformu.model.enums.BildirimTuru.BAGIS,
-                "BAGIS_BASARISIZ:7"
-        );
+        verifyNoInteractions(bagisRepository, bildirimService);
         verify(denetimKaydiService).kayitOlusturBirKez(
                 isNull(),
                 eq("BLOCKCHAIN_BAGIS_BASARISIZ"),
@@ -118,6 +111,30 @@ class BlockchainBagisOnaylayiciTest {
                 eq("Transaction bloğu canonical değil."),
                 isNull(),
                 eq("BLOCKCHAIN_BAGIS_BASARISIZ:7")
+        );
+    }
+
+    @Test
+    void failedTransactionMarksPendingDonationFailed() {
+        BlockchainIslem islem = bekleyenIslem();
+
+        onaylayici.onayDurumunuUygula(
+                islem,
+                BigInteger.valueOf(111),
+                basarisizMakbuz(),
+                "0xblock"
+        );
+
+        assertEquals(BlockchainIslemDurumu.BASARISIZ, islem.getDurum());
+        assertEquals(BagisDurumu.BASARISIZ, islem.getBagis().getDurum());
+        verify(blockchainIslemRepository).save(islem);
+        verify(bagisRepository).save(islem.getBagis());
+        verify(bildirimService).bildirimOlusturBirKez(
+                7L,
+                "Bağış doğrulanamadı",
+                "Bağış işleminiz blockchain üzerinde doğrulanamadı.",
+                com.proje.blokzincirbagisplatformu.model.enums.BildirimTuru.BAGIS,
+                "BAGIS_BASARISIZ:7"
         );
     }
 
@@ -141,6 +158,12 @@ class BlockchainBagisOnaylayiciTest {
         when(receipt.getStatus()).thenReturn("0x1");
         when(receipt.getBlockNumber()).thenReturn(blockNumber);
         when(receipt.getBlockHash()).thenReturn(blockHash);
+        return receipt;
+    }
+
+    private TransactionReceipt basarisizMakbuz() {
+        TransactionReceipt receipt = mock(TransactionReceipt.class);
+        when(receipt.getStatus()).thenReturn("0x0");
         return receipt;
     }
 }

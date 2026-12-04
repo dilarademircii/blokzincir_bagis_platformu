@@ -1,0 +1,138 @@
+[
+  {
+    "inputs": [],
+    "stateMutability": "nonpayable",
+    "type": "constructor"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {"indexed": true, "internalType": "uint256", "name": "institutionId", "type": "uint256"},
+      {"indexed": true, "internalType": "address", "name": "manager", "type": "address"},
+      {"indexed": false, "internalType": "bool", "name": "authorized", "type": "bool"}
+    ],
+    "name": "InstitutionManagerSet",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {"indexed": true, "internalType": "address", "name": "approver", "type": "address"},
+      {"indexed": false, "internalType": "bool", "name": "authorized", "type": "bool"}
+    ],
+    "name": "ExpenseApproverSet",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {"indexed": true, "internalType": "uint256", "name": "expenseId", "type": "uint256"},
+      {"indexed": true, "internalType": "uint256", "name": "institutionId", "type": "uint256"},
+      {"indexed": true, "internalType": "uint256", "name": "campaignId", "type": "uint256"},
+      {"indexed": false, "internalType": "uint256", "name": "amountWei", "type": "uint256"},
+      {"indexed": false, "internalType": "address", "name": "recipient", "type": "address"},
+      {"indexed": false, "internalType": "bytes32", "name": "evidenceHash", "type": "bytes32"},
+      {"indexed": false, "internalType": "address", "name": "proposer", "type": "address"}
+    ],
+    "name": "ExpenseProposed",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {"indexed": true, "internalType": "uint256", "name": "expenseId", "type": "uint256"},
+      {"indexed": true, "internalType": "uint256", "name": "campaignId", "type": "uint256"},
+      {"indexed": true, "internalType": "address", "name": "recipient", "type": "address"},
+      {"indexed": false, "internalType": "uint256", "name": "institutionId", "type": "uint256"},
+      {"indexed": false, "internalType": "uint256", "name": "amountWei", "type": "uint256"},
+      {"indexed": false, "internalType": "bytes32", "name": "evidenceHash", "type": "bytes32"},
+      {"indexed": false, "internalType": "address", "name": "proposer", "type": "address"},
+      {"indexed": false, "internalType": "address", "name": "approver", "type": "address"},
+      {"indexed": false, "internalType": "uint256", "name": "recordedAt", "type": "uint256"}
+    ],
+    "name": "ExpenseRecorded",
+    "type": "event"
+  },
+  {
+    "inputs": [
+      {"internalType": "uint256", "name": "institutionId", "type": "uint256"},
+      {"internalType": "address", "name": "manager", "type": "address"},
+      {"internalType": "bool", "name": "authorized", "type": "bool"}
+    ],
+    "name": "setInstitutionManager",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {"internalType": "address", "name": "approver", "type": "address"},
+      {"internalType": "bool", "name": "authorized", "type": "bool"}
+    ],
+    "name": "setExpenseApprover",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {"internalType": "uint256", "name": "expenseId", "type": "uint256"},
+      {"internalType": "uint256", "name": "institutionId", "type": "uint256"},
+      {"internalType": "uint256", "name": "campaignId", "type": "uint256"},
+      {"internalType": "uint256", "name": "amountWei", "type": "uint256"},
+      {"internalType": "address", "name": "recipient", "type": "address"},
+      {"internalType": "bytes32", "name": "evidenceHash", "type": "bytes32"}
+    ],
+    "name": "proposeExpense",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [{"internalType": "uint256", "name": "expenseId", "type": "uint256"}],
+    "name": "approveExpense",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [{"internalType": "uint256", "name": "expenseId", "type": "uint256"}],
+    "name": "getExpenseProposal",
+    "outputs": [
+      {"internalType": "uint256", "name": "institutionId", "type": "uint256"},
+      {"internalType": "uint256", "name": "campaignId", "type": "uint256"},
+      {"internalType": "uint256", "name": "amountWei", "type": "uint256"},
+      {"internalType": "address", "name": "recipient", "type": "address"},
+      {"internalType": "bytes32", "name": "evidenceHash", "type": "bytes32"},
+      {"internalType": "address", "name": "proposer", "type": "address"},
+      {"internalType": "bool", "name": "exists", "type": "bool"},
+      {"internalType": "bool", "name": "recorded", "type": "bool"}
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "owner",
+    "outputs": [{"internalType": "address", "name": "", "type": "address"}],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {"internalType": "uint256", "name": "institutionId", "type": "uint256"},
+      {"internalType": "address", "name": "", "type": "address"}
+    ],
+    "name": "institutionManagers",
+    "outputs": [{"internalType": "bool", "name": "", "type": "bool"}],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [{"internalType": "address", "name": "", "type": "address"}],
+    "name": "expenseApprovers",
+    "outputs": [{"internalType": "bool", "name": "", "type": "bool"}],
+    "stateMutability": "view",
+    "type": "function"
+  }
+]

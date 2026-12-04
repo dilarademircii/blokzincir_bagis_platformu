@@ -5,11 +5,17 @@ import com.lowagie.text.Paragraph;
 import com.lowagie.text.pdf.PdfWriter;
 import com.proje.blokzincirbagisplatformu.dto.response.DenetimKaydiResponse;
 import com.proje.blokzincirbagisplatformu.dto.response.RaporOzetResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.function.Function;
 
 @Service
 public class RaporService {
@@ -107,6 +113,46 @@ public class RaporService {
             document.close();
             return out.toByteArray();
         } catch (Exception e) {
+            throw new IllegalStateException(
+                    "Denetim raporu PDF olarak oluşturulamadı.", e);
+        }
+    }
+
+    public void denetimRaporuPdfAkisiOlustur(
+            Function<Pageable, Page<DenetimKaydiResponse>> pageLoader,
+            String aralik,
+            OutputStream output) {
+        Document document = new Document();
+        try {
+            PdfWriter.getInstance(document, output);
+            document.open();
+            document.add(new Paragraph("BLOKZİNCİR BAĞIŞ PLATFORMU"));
+            document.add(new Paragraph("Denetim raporu"));
+            document.add(new Paragraph("Dönem: " + aralik));
+
+            int pageNumber = 0;
+            Page<DenetimKaydiResponse> page;
+            do {
+                Pageable pageable = PageRequest.of(
+                        pageNumber++,
+                        250,
+                        Sort.by(Sort.Direction.ASC, "id"));
+                page = pageLoader.apply(pageable);
+                for (DenetimKaydiResponse record : page.getContent()) {
+                    document.add(new Paragraph(
+                            "#" + record.id()
+                                    + " | " + record.islemTuru()
+                                    + " | " + record.varlikTuru()
+                                    + " | " + record.varlikId()
+                                    + " | " + record.islemTarihi()));
+                }
+            } while (page.hasNext());
+
+            document.close();
+        } catch (Exception e) {
+            if (document.isOpen()) {
+                document.close();
+            }
             throw new IllegalStateException(
                     "Denetim raporu PDF olarak oluşturulamadı.", e);
         }

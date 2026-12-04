@@ -1,6 +1,7 @@
 package com.proje.blokzincirbagisplatformu;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,6 +25,8 @@ import com.proje.blokzincirbagisplatformu.dto.request.HarcamaRequest;
 import com.proje.blokzincirbagisplatformu.dto.request.KurumBasvuruKararRequest;
 import com.proje.blokzincirbagisplatformu.dto.request.KurumRequest;
 import com.proje.blokzincirbagisplatformu.model.Bagis;
+import com.proje.blokzincirbagisplatformu.model.BlockchainEvent;
+import com.proje.blokzincirbagisplatformu.model.BlockchainIslem;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.Harcama;
 import com.proje.blokzincirbagisplatformu.model.KanitBelgesi;
@@ -31,6 +34,8 @@ import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.Tedarikci;
 import com.proje.blokzincirbagisplatformu.model.enums.BagisDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.BelgeTuru;
+import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemTuru;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.HarcamaDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
@@ -40,6 +45,8 @@ import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.model.enums.OnayKarari;
 import com.proje.blokzincirbagisplatformu.repository.BagisRepository;
 import com.proje.blokzincirbagisplatformu.repository.BildirimRepository;
+import com.proje.blokzincirbagisplatformu.repository.BlockchainEventRepository;
+import com.proje.blokzincirbagisplatformu.repository.BlockchainIslemRepository;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.repository.DenetimKaydiRepository;
 import com.proje.blokzincirbagisplatformu.repository.HarcamaRepository;
@@ -47,10 +54,12 @@ import com.proje.blokzincirbagisplatformu.repository.KanitBelgesiRepository;
 import com.proje.blokzincirbagisplatformu.repository.KampanyaRepository;
 import com.proje.blokzincirbagisplatformu.repository.KullaniciRepository;
 import com.proje.blokzincirbagisplatformu.repository.TedarikciRepository;
+import com.proje.blokzincirbagisplatformu.support.TestDatabaseProperties;
 import com.proje.blokzincirbagisplatformu.service.BagisService;
 import com.proje.blokzincirbagisplatformu.service.DenetimSorguService;
 import com.proje.blokzincirbagisplatformu.service.HarcamaOnayService;
 import com.proje.blokzincirbagisplatformu.service.HarcamaService;
+import com.proje.blokzincirbagisplatformu.service.HarcamaBlockchainService;
 import com.proje.blokzincirbagisplatformu.service.JwtService;
 import com.proje.blokzincirbagisplatformu.service.KampanyaService;
 import com.proje.blokzincirbagisplatformu.service.KurumService;
@@ -68,6 +77,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -79,36 +89,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class BlokzincirBagisPlatformuApplicationTests {
 
-    private static final String TEST_DATABASE_NAME =
-            "blokzincir_bagis_test_db";
-    private static final Pattern POSTGRES_JDBC_URL = Pattern.compile(
-            "^jdbc:postgresql://[^/]+/([^?]+)(?:\\?.*)?$");
-
     @DynamicPropertySource
-    static void validateTestDatabase(DynamicPropertyRegistry registry) {
-        for (String variable : List.of(
-                "TEST_DB_URL",
-                "TEST_DB_USERNAME",
-                "TEST_DB_PASSWORD")) {
-            String value = System.getenv(variable);
-            if (value == null || value.isBlank()) {
-                throw new IllegalStateException(
-                        variable + " must be set for the test profile.");
-            }
-        }
-
-        String jdbcUrl = System.getenv("TEST_DB_URL");
-        Matcher matcher = POSTGRES_JDBC_URL.matcher(jdbcUrl);
-        if (!matcher.matches()
-                || !TEST_DATABASE_NAME.equals(matcher.group(1))) {
-            throw new IllegalStateException(
-                    "TEST_DB_URL must point to the dedicated test database "
-                            + TEST_DATABASE_NAME + ".");
-        }
+    static void configureDedicatedTestDatabase(
+            DynamicPropertyRegistry registry) {
+        TestDatabaseProperties.register(registry);
     }
 
     @Autowired
     private MockMvc mockMvc;
+
+    @BeforeEach
+    void verifyDedicatedDatabase() {
+        TestDatabaseProperties.assertDedicatedDatabase(jdbcTemplate);
+    }
 
     @Autowired
     private KullaniciRepository kullaniciRepository;
@@ -121,6 +114,12 @@ class BlokzincirBagisPlatformuApplicationTests {
 
     @Autowired
     private BildirimRepository bildirimRepository;
+
+    @Autowired
+    private BlockchainEventRepository blockchainEventRepository;
+
+    @Autowired
+    private BlockchainIslemRepository blockchainIslemRepository;
 
     @Autowired
     private DenetimKaydiRepository denetimKaydiRepository;
@@ -237,7 +236,7 @@ class BlokzincirBagisPlatformuApplicationTests {
             documentedOperations++;
         }
 
-        assertEquals(146, documentedOperations);
+        assertEquals(149, documentedOperations);
         assertTrue(accessMismatches.isEmpty(),
                 String.join("; ", accessMismatches));
     }
@@ -263,6 +262,12 @@ class BlokzincirBagisPlatformuApplicationTests {
 
         int operations = 0;
         int protectedOperations = 0;
+        List<String> expenseBlockchainOperations = List.of(
+                "GET /api/harcamalar/{id}/blockchain/proposal",
+                "GET /api/harcamalar/{id}/blockchain/approval",
+                "POST /api/harcamalar/{id}/blockchain/confirm");
+        List<String> observedExpenseBlockchainOperations =
+                new java.util.ArrayList<>();
         var pathEntries = paths.fields();
         while (pathEntries.hasNext()) {
             var pathEntry = pathEntries.next();
@@ -279,6 +284,9 @@ class BlokzincirBagisPlatformuApplicationTests {
                 if (anonymousOperations.contains(operation)) {
                     continue;
                 }
+                if (expenseBlockchainOperations.contains(operation)) {
+                    observedExpenseBlockchainOperations.add(operation);
+                }
                 String concretePath = path.replaceAll("\\{[^/]+}", "1");
                 mockMvc.perform(org.springframework.test.web.servlet.request.
                                 MockMvcRequestBuilders.request(
@@ -289,8 +297,10 @@ class BlokzincirBagisPlatformuApplicationTests {
             }
         }
 
-        assertEquals(146, operations);
-        assertEquals(143, protectedOperations);
+        assertEquals(149, operations);
+        assertEquals(146, protectedOperations);
+        assertEquals(expenseBlockchainOperations.size(),
+                observedExpenseBlockchainOperations.size());
     }
 
     @Test
@@ -369,7 +379,7 @@ class BlokzincirBagisPlatformuApplicationTests {
     }
 
     @Test
-    void postgresFlywaySchemaIsAtVersionTwelveWithExpectedColumns() {
+    void postgresFlywaySchemaIsAtVersionFourteenWithExpectedColumns() {
         String currentVersion = jdbcTemplate.queryForObject("""
                 SELECT version
                 FROM flyway_schema_history
@@ -378,8 +388,8 @@ class BlokzincirBagisPlatformuApplicationTests {
                 LIMIT 1
                 """, String.class);
 
-        assertEquals("12", currentVersion);
-        assertEquals(9, jdbcTemplate.queryForObject("""
+        assertEquals("14", currentVersion);
+        assertEquals(11, jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM information_schema.columns
                 WHERE table_schema = 'public'
@@ -392,8 +402,21 @@ class BlokzincirBagisPlatformuApplicationTests {
                     ('admin_bootstrap_state', 'hedef_cuzdan_adresi'),
                     ('admin_bootstrap_state', 'nonce'),
                     ('admin_bootstrap_state', 'challenge_olusturulma_tarihi'),
-                    ('admin_bootstrap_state', 'challenge_sona_erme_tarihi')
+                    ('admin_bootstrap_state', 'challenge_sona_erme_tarihi'),
+                    ('blockchain_expense_scan_cursor', 'chain_id'),
+                    ('blockchain_expense_scan_cursor', 'last_scanned_block')
                   )
+                """, Integer.class));
+        assertEquals(1, jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM pg_catalog.pg_constraint pk
+                JOIN pg_catalog.pg_class tbl
+                  ON tbl.oid = pk.conrelid
+                JOIN pg_catalog.pg_namespace ns
+                  ON ns.oid = tbl.relnamespace
+                WHERE ns.nspname = 'public'
+                  AND tbl.relname = 'blockchain_expense_scan_cursor'
+                  AND pk.contype = 'p'
                 """, Integer.class));
     }
 
@@ -559,6 +582,7 @@ class BlokzincirBagisPlatformuApplicationTests {
         supplier.setFirmaAdi("Workflow supplier " + UUID.randomUUID());
         supplier.setAktif(true);
         supplier.setKurum(applicant.getKurum());
+        supplier.setCuzdanAdresi("0x5555555555555555555555555555555555555555");
         supplier = tedarikciRepository.saveAndFlush(supplier);
         Harcama expense = harcamaService.harcamaOlustur(
                 new HarcamaRequest(
@@ -574,10 +598,14 @@ class BlokzincirBagisPlatformuApplicationTests {
         harcamaOnayService.harcamaKarariVer(
                 new HarcamaOnayRequest(
                         expense.getId(), OnayKarari.ONAYLANDI, "Approved"),
-                applicantWallet);
+                adminWallet);
         assertEquals(HarcamaDurumu.ONAYLANDI,
                 harcamaRepository.findById(expense.getId())
                         .orElseThrow().getDurum());
+
+        assertThrows(IllegalArgumentException.class, () ->
+                harcamaService.gerceklesmisOlarakIsaretle(
+                        expense.getId(), applicantWallet));
 
         KanitBelgesi evidence = new KanitBelgesi();
         evidence.setDosyaAdi("integration-proof.pdf");
@@ -588,6 +616,50 @@ class BlokzincirBagisPlatformuApplicationTests {
         evidence.setHarcama(expense);
         evidence.setYukleyen(applicant);
         kanitBelgesiRepository.saveAndFlush(evidence);
+
+        String transactionHash = "0x" + "a".repeat(64);
+        String blockHash = "0x" + "b".repeat(64);
+        String expenseContract = "0x1111111111111111111111111111111111111111";
+        BlockchainIslem operation = new BlockchainIslem();
+        operation.setIslemTuru(BlockchainIslemTuru.HARCAMA);
+        operation.setDurum(BlockchainIslemDurumu.ONAYLANDI);
+        operation.setTransactionHash(transactionHash);
+        operation.setChainId(HarcamaBlockchainService.SEPOLIA_CHAIN_ID);
+        operation.setTutar(expense.getTutar());
+        operation.setGonderenAdres(adminWallet);
+        operation.setAliciAdres(expenseContract);
+        operation.setHarcama(expense);
+        operation.setBlokNumarasi(100L);
+        operation.setBlokHash(blockHash);
+        operation.setOnaylanmaTarihi(LocalDateTime.now());
+        operation = blockchainIslemRepository.saveAndFlush(operation);
+
+        BlockchainEvent expenseEvent = new BlockchainEvent();
+        expenseEvent.setChainId(HarcamaBlockchainService.SEPOLIA_CHAIN_ID);
+        expenseEvent.setTransactionHash(transactionHash);
+        expenseEvent.setLogIndex(0L);
+        expenseEvent.setEventAdi("ExpenseRecorded");
+        expenseEvent.setBlokNumarasi(100L);
+        expenseEvent.setBlockHash(blockHash);
+        expenseEvent.setContractAddress(expenseContract);
+        expenseEvent.setCanonical(true);
+        expenseEvent.setIslendi(true);
+        expenseEvent.setIslenmeTarihi(LocalDateTime.now());
+        expenseEvent.setBlockchainIslem(operation);
+        expenseEvent.setEventVerisi("""
+                {"expenseId":"%d","campaignId":"%d","institutionId":"%d",
+                 "recipient":"%s","amountWei":"5000000000000000000",
+                 "evidenceHash":"0x%s","proposer":"%s","approver":"%s",
+                 "recordedAt":"1000"}
+                """.formatted(
+                expense.getId(),
+                campaign.getId(),
+                applicant.getKurum().getId(),
+                supplier.getCuzdanAdresi(),
+                evidence.getDosyaHash(),
+                applicantWallet,
+                adminWallet));
+        blockchainEventRepository.saveAndFlush(expenseEvent);
 
         harcamaService.gerceklesmisOlarakIsaretle(
                 expense.getId(), applicantWallet);

@@ -8,6 +8,7 @@ import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemTuru;
 import com.proje.blokzincirbagisplatformu.service.BagisSozlesmesiService;
 import com.proje.blokzincirbagisplatformu.service.BlockchainIslemService;
+import com.proje.blokzincirbagisplatformu.service.HarcamaBlockchainKontrolService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -32,6 +33,9 @@ public class BlockchainIslemController {
     private BagisSozlesmesiService bagisSozlesmesiService;
 
     @Autowired
+    private HarcamaBlockchainKontrolService harcamaBlockchainKontrolService;
+
+    @Autowired
     private BlockchainIslemService blockchainIslemService;
 
     @Autowired
@@ -47,6 +51,11 @@ public class BlockchainIslemController {
                 "sozlesmeDagitilmis",
                 bagisSozlesmesiService.sozlesmeDagitilmisMi()
         );
+    }
+
+    @GetMapping("/harcama-kontrol")
+    public Map<String, Object> harcamaBlockchainKontrol() throws IOException {
+        return harcamaBlockchainKontrolService.kontrolEt();
     }
 
     // Akıllı sözleşmenin toplam ETH bakiyesini getirir
@@ -169,7 +178,8 @@ public class BlockchainIslemController {
 
     // Bir bağışa ait blockchain işlemlerini getir
     @GetMapping("/islemler/bagis/{bagisId}")
-    @PreAuthorize("hasAnyRole('SISTEM_YONETICISI', 'DENETCI')")
+    @PreAuthorize("hasAnyRole('BAGISCI', 'KURUM_YONETICISI', "
+            + "'SISTEM_YONETICISI', 'DENETCI')")
     public ResponseEntity<List<BlockchainIslemResponse>> bagisIslemleriniGetir(
             @PathVariable Long bagisId
     ) {

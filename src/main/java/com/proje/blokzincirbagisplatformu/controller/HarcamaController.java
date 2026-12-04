@@ -8,6 +8,10 @@ import com.proje.blokzincirbagisplatformu.model.enums.HarcamaDurumu;
 import com.proje.blokzincirbagisplatformu.service.HarcamaService;
 import com.proje.blokzincirbagisplatformu.dto.request.HarcamaRequest;
 import com.proje.blokzincirbagisplatformu.dto.response.HarcamaResponse;
+import com.proje.blokzincirbagisplatformu.dto.request.HarcamaBlockchainTransactionRequest;
+import com.proje.blokzincirbagisplatformu.dto.response.HarcamaBlockchainCallResponse;
+import com.proje.blokzincirbagisplatformu.dto.response.HarcamaBlockchainResponse;
+import com.proje.blokzincirbagisplatformu.service.HarcamaBlockchainService;
 
 import jakarta.validation.Valid;
 
@@ -34,13 +38,46 @@ public class HarcamaController {
 
     private final HarcamaService harcamaService;
     private final HarcamaMapper harcamaMapper;
+    private final HarcamaBlockchainService harcamaBlockchainService;
 
     public HarcamaController(
             HarcamaService harcamaService,
-            HarcamaMapper harcamaMapper) {
+            HarcamaMapper harcamaMapper,
+            HarcamaBlockchainService harcamaBlockchainService) {
 
         this.harcamaService = harcamaService;
         this.harcamaMapper = harcamaMapper;
+        this.harcamaBlockchainService = harcamaBlockchainService;
+    }
+
+    @GetMapping("/{id}/blockchain/proposal")
+    @PreAuthorize("hasRole('KURUM_YONETICISI')")
+    public ResponseEntity<HarcamaBlockchainCallResponse> blockchainProposal(
+            @PathVariable Long id,
+            @AuthenticationPrincipal String cuzdanAdresi) {
+        return ResponseEntity.ok(
+                harcamaBlockchainService.proposeCall(id, cuzdanAdresi));
+    }
+
+    @GetMapping("/{id}/blockchain/approval")
+    @PreAuthorize("hasRole('SISTEM_YONETICISI')")
+    public ResponseEntity<HarcamaBlockchainCallResponse> blockchainApproval(
+            @PathVariable Long id,
+            @AuthenticationPrincipal String cuzdanAdresi) {
+        return ResponseEntity.ok(
+                harcamaBlockchainService.approvalCall(id, cuzdanAdresi));
+    }
+
+    @PostMapping("/{id}/blockchain/confirm")
+    @PreAuthorize("hasRole('SISTEM_YONETICISI')")
+    public ResponseEntity<HarcamaBlockchainResponse> blockchainConfirm(
+            @PathVariable Long id,
+            @jakarta.validation.Valid @RequestBody
+            HarcamaBlockchainTransactionRequest request,
+            @AuthenticationPrincipal String cuzdanAdresi) {
+        return ResponseEntity.ok(
+                harcamaBlockchainService.transactionDogrulaVeKaydet(
+                        id, request.transactionHash(), cuzdanAdresi));
     }
 
     // Ortak sayfalama ve sıralama metodu

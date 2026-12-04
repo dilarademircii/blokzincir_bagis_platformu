@@ -1,12 +1,16 @@
 package com.proje.blokzincirbagisplatformu.service.impl;
 
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
+import com.proje.blokzincirbagisplatformu.model.Bagis;
+import com.proje.blokzincirbagisplatformu.model.Kampanya;
+import com.proje.blokzincirbagisplatformu.model.Kurum;
 import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.repository.BlockchainIslemRepository;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
+import com.proje.blokzincirbagisplatformu.repository.BagisRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -28,9 +32,12 @@ class BlockchainIslemServiceImplTest {
             mock(BlockchainIslemRepository.class);
     private final CuzdanRepository cuzdanRepository =
             mock(CuzdanRepository.class);
+    private final BagisRepository bagisRepository =
+            mock(BagisRepository.class);
     private final BlockchainIslemServiceImpl service =
             new BlockchainIslemServiceImpl(
-                    blockchainIslemRepository, cuzdanRepository);
+                    blockchainIslemRepository, cuzdanRepository,
+                    bagisRepository);
 
     @AfterEach
     void clearAuthentication() {
@@ -85,10 +92,84 @@ class BlockchainIslemServiceImplTest {
                 eq(11155111L), any());
     }
 
-    private void authenticateAs(KullaniciRol role) {
+    @Test
+    void donorCanReadOnlyOwnDonationBlockchainTransactions() {
+        Kullanici donor = authenticateAs(KullaniciRol.BAGISCI);
+        Bagis donation = donation(donor, 22L);
+        when(bagisRepository.findById(22L))
+                .thenReturn(Optional.of(donation));
+        when(blockchainIslemRepository.findByBagis_Id(22L))
+                .thenReturn(List.of());
+
+        assertEquals(List.of(), service.bagisIdIleGetir(22L));
+
+        verify(blockchainIslemRepository).findByBagis_Id(22L);
+    }
+
+    @Test
+    void donorCannotReadAnotherDonorsBlockchainTransactions() {
+        Kullanici caller = authenticateAs(KullaniciRol.BAGISCI);
+        Kullanici anotherDonor = new Kullanici();
+        anotherDonor.setId(caller.getId() + 1);
+        when(bagisRepository.findById(22L))
+                .thenReturn(Optional.of(donation(anotherDonor, 22L)));
+
+        assertThrows(AccessDeniedException.class,
+                () -> service.bagisIdIleGetir(22L));
+
+        verifyNoInteractions(blockchainIslemRepository);
+    }
+
+    @Test
+    void institutionManagerCanReadDonationForOwnInstitutionOnly() {
+        Kullanici manager = authenticateAs(
+                KullaniciRol.KURUM_YONETICISI, 10L);
+        when(bagisRepository.findById(22L))
+                .thenReturn(Optional.of(donation(manager, 22L)));
+        when(blockchainIslemRepository.findByBagis_Id(22L))
+                .thenReturn(List.of());
+
+        assertEquals(List.of(), service.bagisIdIleGetir(22L));
+
+        when(bagisRepository.findById(23L))
+                .thenReturn(Optional.of(donation(manager, 23L, 11L)));
+        assertThrows(AccessDeniedException.class,
+                () -> service.bagisIdIleGetir(23L));
+        verify(blockchainIslemRepository, never()).findByBagis_Id(23L);
+    }
+
+    @Test
+    void auditorAndSystemAdministratorCanReadAnyDonationTransactions() {
+        for (KullaniciRol role : List.of(
+                KullaniciRol.DENETCI,
+                KullaniciRol.SISTEM_YONETICISI)) {
+            clearInvocations(blockchainIslemRepository, bagisRepository);
+            Kullanici user = authenticateAs(role);
+            when(bagisRepository.findById(22L))
+                    .thenReturn(Optional.of(donation(user, 22L)));
+            when(blockchainIslemRepository.findByBagis_Id(22L))
+                    .thenReturn(List.of());
+
+            assertEquals(List.of(), service.bagisIdIleGetir(22L));
+            verify(blockchainIslemRepository).findByBagis_Id(22L);
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private Kullanici authenticateAs(KullaniciRol role) {
+        return authenticateAs(role, 10L);
+    }
+
+    private Kullanici authenticateAs(KullaniciRol role, Long institutionId) {
         Kullanici user = new Kullanici();
+        user.setId(5L);
         user.setRol(role);
         user.setHesapDurumu(HesapDurumu.AKTIF);
+        if (role == KullaniciRol.KURUM_YONETICISI) {
+            Kurum institution = new Kurum();
+            institution.setId(institutionId);
+            user.setKurum(institution);
+        }
 
         Cuzdan wallet = new Cuzdan();
         wallet.setCuzdanAdresi("0x1111111111111111111111111111111111111111");
@@ -100,5 +181,23 @@ class BlockchainIslemServiceImplTest {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(
                         wallet.getCuzdanAdresi(), "ignored", List.of()));
+        return user;
+    }
+
+    private Bagis donation(Kullanici donor, Long donationId) {
+        return donation(donor, donationId, 10L);
+    }
+
+    private Bagis donation(
+            Kullanici donor, Long donationId, Long institutionId) {
+        Kurum institution = new Kurum();
+        institution.setId(institutionId);
+        Kampanya campaign = new Kampanya();
+        campaign.setKurum(institution);
+        Bagis donation = new Bagis();
+        donation.setId(donationId);
+        donation.setBagisci(donor);
+        donation.setKampanya(campaign);
+        return donation;
     }
 }

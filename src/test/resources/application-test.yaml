@@ -13,3 +13,12 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: false
     clean-disabled: true
+
+jwt:
+  secret: integration-test-only-signing-key-not-for-deployment
+
+blockchain:
+  rpc-url: http://127.0.0.1:1
+
+app:
+  admin-bootstrap-mode: true

@@ -16,6 +16,7 @@ import org.web3j.utils.Numeric;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -76,6 +77,42 @@ class WalletSignatureServiceTest {
         assertFalse(service.verifySignature(walletAddress, signature, message));
         verify(cuzdanRepository, times(2))
                 .findByCuzdanAdresiIgnoreCaseForUpdate(walletAddress);
+    }
+
+    @Test
+    void personalSignUtf8HexPayloadSupportsRecoveryIdZeroOrOne()
+            throws Exception {
+        String message = "Blokzincir Bağış Platformu giriş doğrulaması: ğüşİ";
+        Cuzdan wallet = wallet(CuzdanDurumu.DOGRULANMADI);
+        wallet.setNonce(message);
+        wallet.setNonceOlusturmaTarihi(LocalDateTime.now());
+        when(cuzdanRepository.findByCuzdanAdresiIgnoreCaseForUpdate(anyString()))
+                .thenReturn(Optional.of(wallet));
+        when(cuzdanRepository.save(any(Cuzdan.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        String personalSignData =
+                Numeric.toHexString(message.getBytes(StandardCharsets.UTF_8));
+        byte[] decodedMessage =
+                Numeric.hexStringToByteArray(personalSignData);
+        assertArrayEquals(
+                message.getBytes(StandardCharsets.UTF_8), decodedMessage);
+
+        Sign.SignatureData signature = Sign.signPrefixedMessage(
+                decodedMessage, credentials.getEcKeyPair());
+        byte[] signatureBytes = new byte[65];
+        System.arraycopy(signature.getR(), 0, signatureBytes, 0, 32);
+        System.arraycopy(signature.getS(), 0, signatureBytes, 32, 32);
+        signatureBytes[64] = (byte) (signature.getV()[0] - 27);
+        String mixedCaseAddress = "0x"
+                + walletAddress.substring(2).toUpperCase(Locale.ROOT);
+
+        assertTrue(service.verifySignature(
+                mixedCaseAddress,
+                Numeric.toHexString(signatureBytes),
+                message));
+        assertEquals(CuzdanDurumu.DOGRULANDI, wallet.getDurum());
+        assertNull(wallet.getNonce());
     }
 
     @Test

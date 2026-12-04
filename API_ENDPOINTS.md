@@ -56,6 +56,23 @@ and call `/api/auth/wallet/verify`. The verification operation marks the
 registered wallet verified and returns the JWT. Rejected/expired signatures
 must not be treated as a successful login.
 
+For MetaMask `personal_sign`, encode the exact challenge as UTF-8 bytes and pass
+those bytes as a `0x`-prefixed hex string. Submit the original plain-text
+challenge (not its hex form) to `/verify`; the backend hashes its UTF-8 bytes
+with the Ethereum Signed Message prefix.
+
+```javascript
+const messageHex = `0x${Array.from(
+  new TextEncoder().encode(message),
+  byte => byte.toString(16).padStart(2, "0")
+).join("")}`;
+
+const signature = await window.ethereum.request({
+  method: "personal_sign",
+  params: [messageHex, walletAddress]
+});
+```
+
 ## 2. User and profile
 
 | Method | Path | Request / response | Access |
@@ -166,6 +183,7 @@ Decision request example:
 | Method | Path | Request / response | Access |
 |---|---|---|---|
 | GET | `/api/blockchain/kontrol` | → chain and contract status object | JWT |
+| GET | `/api/blockchain/harcama-kontrol` | → expense contract Sepolia and deployment status | JWT |
 | GET | `/api/blockchain/toplam-bakiye` | → `{ "bakiyeWei": "...", "bakiyeEth": "..." }` | JWT |
 | GET | `/api/blockchain/kampanya/{kampanyaId}` | → campaign on-chain totals | JWT |
 | GET | `/api/blockchain/islemler/ag/{chainId}?sayfa=0&boyut=10` | `Page<BlockchainIslemResponse>` | SISTEM_YONETICISI or DENETCI |
@@ -173,7 +191,7 @@ Decision request example:
 | GET | `/api/blockchain/islemler/tur?islemTuru=...` | Page | SISTEM_YONETICISI or DENETCI |
 | GET | `/api/blockchain/islem/hash/{transactionHash}` | `BlockchainIslemResponse` | SISTEM_YONETICISI or DENETCI |
 | GET | `/api/blockchain/islem/{islemId}` | `BlockchainIslemResponse` | SISTEM_YONETICISI or DENETCI |
-| GET | `/api/blockchain/islemler/bagis/{bagisId}` | `BlockchainIslemResponse[]` | SISTEM_YONETICISI or DENETCI |
+| GET | `/api/blockchain/islemler/bagis/{bagisId}` | `BlockchainIslemResponse[]` | Own BAGISCI donation; KURUM_YONETICISI within own institution; SISTEM_YONETICISI or DENETCI |
 | GET | `/api/blockchain/islemler/harcama/{harcamaId}` | `BlockchainIslemResponse[]` | SISTEM_YONETICISI or DENETCI |
 | GET | `/api/blockchain/islemler/onaylanmis?sayfa=0&boyut=10` | Page | SISTEM_YONETICISI or DENETCI |
 | GET | `/api/blockchain/islemler/onaylanmamis?sayfa=0&boyut=10` | Page | SISTEM_YONETICISI or DENETCI |
@@ -192,7 +210,10 @@ finality service.
 | Method | Path | Request / response | Access |
 |---|---|---|---|
 | POST | `/api/harcamalar` | `HarcamaRequest` → `HarcamaResponse` | Own KURUM_YONETICISI or SISTEM_YONETICISI; 201 |
-| PATCH | `/api/harcamalar/{id}/gerceklesti` | No body → `HarcamaResponse` | Own KURUM_YONETICISI or SISTEM_YONETICISI; approval/evidence required |
+| PATCH | `/api/harcamalar/{id}/gerceklesti` | No body → `HarcamaResponse` | Own KURUM_YONETICISI or SISTEM_YONETICISI; confirmed ExpenseRecorded event and evidence required |
+| GET | `/api/harcamalar/{id}/blockchain/proposal` | `HarcamaBlockchainCallResponse` | Own KURUM_YONETICISI; approved ETH expense |
+| GET | `/api/harcamalar/{id}/blockchain/approval` | `HarcamaBlockchainCallResponse` | SISTEM_YONETICISI; approved ETH expense |
+| POST | `/api/harcamalar/{id}/blockchain/confirm` | `{ "transactionHash": "0x..." }` → `HarcamaBlockchainResponse` | SISTEM_YONETICISI; verifies the mined Sepolia approval receipt |
 | GET | `/api/harcamalar/{id}` | → `HarcamaResponse` | Service-scoped |
 | GET | `/api/harcamalar/kampanya/{kampanyaId}` | Page; `page`, `size` | Authorized campaign scope |
 | GET | `/api/harcamalar/kullanici/{kullaniciId}` | Page | SISTEM_YONETICISI or DENETCI |
@@ -211,6 +232,14 @@ finality service.
 
 Expense page routes accept `page` (default 0) and `size` (default 10, maximum
 100).
+
+The blockchain proposal and approval calls return calldata only; they never
+sign or send a transaction. The new expense registry requires its independently
+deployed contract address in `BLOCKCHAIN_EXPENSE_CONTRACT_ADDRESS` and its
+on-chain manager/approver allowlists to be configured by the contract owner.
+Its `ExpenseRecorded` event is an attestation, not a transfer or proof of
+payment. The event consumer requires the configured confirmation count and a
+canonical block hash before marking the linked blockchain operation confirmed.
 
 ## 10. Expense approvals
 

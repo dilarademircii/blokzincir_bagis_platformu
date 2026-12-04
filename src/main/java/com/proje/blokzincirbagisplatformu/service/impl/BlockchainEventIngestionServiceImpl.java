@@ -9,6 +9,9 @@ import com.proje.blokzincirbagisplatformu.repository.BlockchainEventRepository;
 import com.proje.blokzincirbagisplatformu.repository.BlockchainEventTaramaDurumuRepository;
 import com.proje.blokzincirbagisplatformu.repository.BlockchainIslemRepository;
 import com.proje.blokzincirbagisplatformu.service.BlockchainEventIngestionService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.web3j.abi.EventEncoder;
@@ -32,6 +35,8 @@ import java.util.Optional;
 public class BlockchainEventIngestionServiceImpl
         implements BlockchainEventIngestionService {
 
+    private static final Logger logger =
+            LoggerFactory.getLogger(BlockchainEventIngestionServiceImpl.class);
     private static final Event BAGIS_YAPILDI_EVENT = new Event(
             "BagisYapildi",
             Arrays.asList(
@@ -45,16 +50,24 @@ public class BlockchainEventIngestionServiceImpl
     private final BlockchainEventTaramaDurumuRepository cursorRepository;
     private final BlockchainIslemRepository islemRepository;
     private final ObjectMapper objectMapper;
+    private final String contractAddress;
 
     public BlockchainEventIngestionServiceImpl(
             BlockchainEventRepository eventRepository,
             BlockchainEventTaramaDurumuRepository cursorRepository,
             BlockchainIslemRepository islemRepository,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @Value("${blockchain.contract-address}") String contractAddress) {
         this.eventRepository = eventRepository;
         this.cursorRepository = cursorRepository;
         this.islemRepository = islemRepository;
         this.objectMapper = objectMapper;
+        this.contractAddress = contractAddress;
+        if (contractAddress == null
+                || !contractAddress.matches("0x[0-9a-fA-F]{40}")) {
+            throw new IllegalArgumentException(
+                    "Configured blockchain contract address is invalid.");
+        }
     }
 
     @Override
@@ -63,7 +76,16 @@ public class BlockchainEventIngestionServiceImpl
             Long chainId, List<Log> logs, long tarananSonBlok) {
         String signature = EventEncoder.encode(BAGIS_YAPILDI_EVENT);
         for (Log log : logs) {
-            if (!signature.equalsIgnoreCase(log.getTopics().get(0))) {
+            if (log.getTopics() == null || log.getTopics().isEmpty()
+                    || !signature.equalsIgnoreCase(log.getTopics().get(0))) {
+                continue;
+            }
+            if (log.getAddress() == null
+                    || !log.getAddress().matches("0x[0-9a-fA-F]{40}")
+                    || !contractAddress.equalsIgnoreCase(log.getAddress())) {
+                logger.warn(
+                        "Ignoring BagisYapildi log from unexpected contract address {}.",
+                        log.getAddress());
                 continue;
             }
             BlockchainEvent event = eventOlustur(chainId, log);
@@ -73,6 +95,22 @@ public class BlockchainEventIngestionServiceImpl
                             event.getLogIndex());
             if (existing.isPresent()) {
                 BlockchainEvent stored = existing.get();
+                if (Boolean.TRUE.equals(stored.getIslendi())
+                        && stored.getBlockHash() != null
+                        && !stored.getBlockHash().equalsIgnoreCase(
+                                event.getBlockHash())) {
+                    if (Boolean.TRUE.equals(stored.getCanonical())) {
+                        stored.setCanonical(false);
+                        eventRepository.save(stored);
+                        logger.error(
+                                "Previously processed blockchain event {} was observed in a different block hash. "
+                                        + "Its donation and transaction records were left unchanged and require manual reconciliation. "
+                                        + "Transaction hash: {}",
+                                stored.getId(),
+                                stored.getTransactionHash());
+                    }
+                    continue;
+                }
                 stored.setBlokNumarasi(event.getBlokNumarasi());
                 stored.setBlockHash(event.getBlockHash());
                 stored.setContractAddress(event.getContractAddress());
@@ -111,13 +149,26 @@ public class BlockchainEventIngestionServiceImpl
     public void canonicalDurumunuUzlastir(
             Long chainId, long blokNumarasi, String canonicalHash) {
         for (BlockchainEvent event : eventRepository
-                .findByChainIdAndBlokNumarasiGreaterThanEqualAndIslendiFalse(
+                .findByChainIdAndBlokNumarasiGreaterThanEqual(
                         chainId, blokNumarasi)) {
             if (event.getBlokNumarasi() == blokNumarasi
+                    && Boolean.TRUE.equals(event.getCanonical())
                     && event.getBlockHash() != null
                     && !event.getBlockHash().equalsIgnoreCase(canonicalHash)) {
                 event.setCanonical(false);
                 eventRepository.save(event);
+                if (Boolean.TRUE.equals(event.getIslendi())) {
+                    logger.error(
+                            "Reorg detected for previously processed blockchain event {}. "
+                                    + "Donation and transaction records were not automatically changed; "
+                                    + "manual reconciliation is required. Transaction hash: {}",
+                            event.getId(),
+                            event.getTransactionHash());
+                } else {
+                    logger.warn(
+                            "Reorg detected for pending blockchain event {}; it was marked non-canonical.",
+                            event.getId());
+                }
             }
         }
     }

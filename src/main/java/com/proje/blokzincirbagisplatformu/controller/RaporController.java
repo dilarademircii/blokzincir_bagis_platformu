@@ -6,8 +6,6 @@ import com.proje.blokzincirbagisplatformu.service.DenetimSorguService;
 import com.proje.blokzincirbagisplatformu.service.RaporService;
 import com.proje.blokzincirbagisplatformu.service.RaporSorguService;
 import org.springframework.core.io.ByteArrayResource;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -18,9 +16,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/raporlar")
@@ -74,7 +72,7 @@ public class RaporController {
     @GetMapping(value = "/denetim.pdf",
             produces = MediaType.APPLICATION_PDF_VALUE)
     @PreAuthorize("hasAnyRole('DENETCI', 'SISTEM_YONETICISI')")
-    public ResponseEntity<ByteArrayResource> denetimPdfGetir(
+    public ResponseEntity<StreamingResponseBody> denetimPdfGetir(
             @AuthenticationPrincipal String cuzdanAdresi,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
@@ -82,15 +80,19 @@ public class RaporController {
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
             LocalDateTime bitis) {
-        Page<DenetimKaydiResponse> page =
-                denetimSorguService.filtrele(
-                        cuzdanAdresi, baslangic, bitis, null,
-                        null, null, null, PageRequest.of(0, 500));
-        List<DenetimKaydiResponse> records = page.getContent();
         String range = baslangic + " - " + bitis;
-        return pdfResponse(
-                raporService.denetimRaporuPdfOlustur(records, range),
-                "denetim-raporu.pdf");
+        StreamingResponseBody body = output -> raporService
+                .denetimRaporuPdfAkisiOlustur(
+                        pageable -> denetimSorguService.filtrele(
+                                cuzdanAdresi, baslangic, bitis, null,
+                                null, null, null, pageable),
+                        range,
+                        output);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"denetim-raporu.pdf\"")
+                .body(body);
     }
 
     private ResponseEntity<ByteArrayResource> pdfResponse(

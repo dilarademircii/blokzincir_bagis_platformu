@@ -260,8 +260,10 @@ public class BlockchainBagisOnaylayici {
         blockchainIslemRepository.save(islem);
 
         Bagis bagis = islem.getBagis();
-        if (bagis != null && bagis.getDurum() == BagisDurumu.BASARILI) {
-            bagis.setDurum(BagisDurumu.BEKLEMEDE);
+        boolean bagisBasarisizYapildi = bagis != null
+                && bagis.getDurum() == BagisDurumu.BEKLEMEDE;
+        if (bagisBasarisizYapildi) {
+            bagis.setDurum(BagisDurumu.BASARISIZ);
             bagisRepository.save(bagis);
         }
         if (yeniBasarisizlik && bagis != null) {
@@ -274,12 +276,14 @@ public class BlockchainBagisOnaylayici {
                     neden,
                     null,
                     "BLOCKCHAIN_BAGIS_BASARISIZ:" + bagis.getId());
-            bildirimService.bildirimOlusturBirKez(
-                    bagis.getBagisci().getId(),
-                    "Bağış doğrulanamadı",
-                    "Bağış işleminiz blockchain üzerinde doğrulanamadı.",
-                    BildirimTuru.BAGIS,
-                    "BAGIS_BASARISIZ:" + bagis.getId());
+            if (bagisBasarisizYapildi && bagis.getBagisci() != null) {
+                bildirimService.bildirimOlusturBirKez(
+                        bagis.getBagisci().getId(),
+                        "Bağış doğrulanamadı",
+                        "Bağış işleminiz blockchain üzerinde doğrulanamadı.",
+                        BildirimTuru.BAGIS,
+                        "BAGIS_BASARISIZ:" + bagis.getId());
+            }
         }
         logger.warn(
                 "{} Transaction hash: {}",

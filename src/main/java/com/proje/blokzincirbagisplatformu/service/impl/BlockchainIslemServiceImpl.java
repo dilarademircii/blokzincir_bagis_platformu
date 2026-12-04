@@ -3,6 +3,7 @@ package com.proje.blokzincirbagisplatformu.service.impl;
 import com.proje.blokzincirbagisplatformu.exception.EntityNotFoundException;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.BlockchainIslem;
+import com.proje.blokzincirbagisplatformu.model.Bagis;
 import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
@@ -10,6 +11,7 @@ import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemTuru;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
+import com.proje.blokzincirbagisplatformu.repository.BagisRepository;
 import com.proje.blokzincirbagisplatformu.repository.BlockchainIslemRepository;
 import com.proje.blokzincirbagisplatformu.service.BlockchainIslemService;
 import org.springframework.data.domain.Page;
@@ -31,13 +33,16 @@ public class BlockchainIslemServiceImpl extends TemelServiceImpl<BlockchainIslem
 
     private final BlockchainIslemRepository blockchainIslemRepository;
     private final CuzdanRepository cuzdanRepository;
+    private final BagisRepository bagisRepository;
 
     public BlockchainIslemServiceImpl(
             BlockchainIslemRepository blockchainIslemRepository,
-            CuzdanRepository cuzdanRepository) {
+            CuzdanRepository cuzdanRepository,
+            BagisRepository bagisRepository) {
         super(blockchainIslemRepository);
         this.blockchainIslemRepository = blockchainIslemRepository;
         this.cuzdanRepository = cuzdanRepository;
+        this.bagisRepository = bagisRepository;
     }
 
     @Override
@@ -84,7 +89,24 @@ public class BlockchainIslemServiceImpl extends TemelServiceImpl<BlockchainIslem
     @Override
     @Transactional(readOnly = true)
     public List<BlockchainIslem> bagisIdIleGetir(Long bagisId) {
-        requireAuditReadAccess();
+        Bagis bagis = bagisRepository.findById(bagisId)
+                .orElseThrow(() -> new EntityNotFoundException("Bağış", bagisId));
+        Kullanici user = authenticatedActiveWalletUser();
+        boolean authorized = switch (user.getRol()) {
+            case SISTEM_YONETICISI, DENETCI -> true;
+            case BAGISCI -> bagis.getBagisci() != null
+                    && bagis.getBagisci().getId().equals(user.getId());
+            case KURUM_YONETICISI -> user.getKurum() != null
+                    && bagis.getKampanya() != null
+                    && bagis.getKampanya().getKurum() != null
+                    && user.getKurum().getId().equals(
+                            bagis.getKampanya().getKurum().getId());
+        };
+        if (!authorized) {
+            throw new AccessDeniedException(
+                    "Bu bağışın blockchain işlemlerini görüntüleme "
+                            + "yetkiniz bulunmamaktadır.");
+        }
         return blockchainIslemRepository.findByBagis_Id(bagisId);
     }
 
@@ -157,6 +179,16 @@ public class BlockchainIslemServiceImpl extends TemelServiceImpl<BlockchainIslem
     }
 
     private void requireAuditReadAccess() {
+        Kullanici user = authenticatedActiveWalletUser();
+        if (user.getRol() != KullaniciRol.SISTEM_YONETICISI
+                && user.getRol() != KullaniciRol.DENETCI) {
+            throw new AccessDeniedException(
+                    "Blockchain işlem kayıtlarını görüntüleme "
+                            + "yetkiniz bulunmamaktadır.");
+        }
+    }
+
+    private Kullanici authenticatedActiveWalletUser() {
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated()
@@ -173,12 +205,11 @@ public class BlockchainIslemServiceImpl extends TemelServiceImpl<BlockchainIslem
         if (wallet.getDurum() != CuzdanDurumu.DOGRULANDI
                 || user == null
                 || user.getHesapDurumu() != HesapDurumu.AKTIF
-                || (user.getRol() != KullaniciRol.SISTEM_YONETICISI
-                && user.getRol() != KullaniciRol.DENETCI)) {
+                || user.getRol() == null) {
             throw new AccessDeniedException(
-                    "Blockchain işlem kayıtlarını görüntüleme "
-                            + "yetkiniz bulunmamaktadır.");
+                    "Etkin, doğrulanmış cüzdan kimliği gereklidir.");
         }
+        return user;
     }
 
 }

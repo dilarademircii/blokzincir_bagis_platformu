@@ -95,6 +95,11 @@ public interface BlockchainIslemRepository
     // Belirli harcama için işlem var mı?
     boolean existsByHarcama_Id(Long harcamaId);
 
+    boolean existsByHarcama_IdAndIslemTuruAndDurum(
+            Long harcamaId,
+            BlockchainIslemTuru islemTuru,
+            BlockchainIslemDurumu durum);
+
     // İşlemi bağış ve harcama bilgileriyle getirme
     @Query("""
         SELECT bi FROM BlockchainIslem bi

@@ -113,6 +113,8 @@ public interface KanitBelgesiRepository
     // 8. Harcamanın kanıt belgesi var mı?
     boolean existsByHarcama_Id(Long harcamaId);
 
+    Optional<KanitBelgesi> findFirstByHarcama_IdOrderByIdAsc(Long harcamaId);
+
     // 9. Belge detayını harcama ve yükleyen bilgileriyle getir
     @Query("""
         SELECT kb FROM KanitBelgesi kb
