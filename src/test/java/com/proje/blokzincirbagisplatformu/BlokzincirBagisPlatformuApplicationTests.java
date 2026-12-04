@@ -13,6 +13,9 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import com.proje.blokzincirbagisplatformu.dto.request.BagisRequest;
 import com.proje.blokzincirbagisplatformu.dto.request.KampanyaKararRequest;
 import com.proje.blokzincirbagisplatformu.dto.request.KampanyaRequest;
@@ -73,7 +76,36 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("test")
 class BlokzincirBagisPlatformuApplicationTests {
+
+    private static final String TEST_DATABASE_NAME =
+            "blokzincir_bagis_test_db";
+    private static final Pattern POSTGRES_JDBC_URL = Pattern.compile(
+            "^jdbc:postgresql://[^/]+/([^?]+)(?:\\?.*)?$");
+
+    @DynamicPropertySource
+    static void validateTestDatabase(DynamicPropertyRegistry registry) {
+        for (String variable : List.of(
+                "TEST_DB_URL",
+                "TEST_DB_USERNAME",
+                "TEST_DB_PASSWORD")) {
+            String value = System.getenv(variable);
+            if (value == null || value.isBlank()) {
+                throw new IllegalStateException(
+                        variable + " must be set for the test profile.");
+            }
+        }
+
+        String jdbcUrl = System.getenv("TEST_DB_URL");
+        Matcher matcher = POSTGRES_JDBC_URL.matcher(jdbcUrl);
+        if (!matcher.matches()
+                || !TEST_DATABASE_NAME.equals(matcher.group(1))) {
+            throw new IllegalStateException(
+                    "TEST_DB_URL must point to the dedicated test database "
+                            + TEST_DATABASE_NAME + ".");
+        }
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -337,7 +369,7 @@ class BlokzincirBagisPlatformuApplicationTests {
     }
 
     @Test
-    void postgresFlywaySchemaIsAtVersionElevenWithExpectedColumns() {
+    void postgresFlywaySchemaIsAtVersionTwelveWithExpectedColumns() {
         String currentVersion = jdbcTemplate.queryForObject("""
                 SELECT version
                 FROM flyway_schema_history
@@ -346,15 +378,21 @@ class BlokzincirBagisPlatformuApplicationTests {
                 LIMIT 1
                 """, String.class);
 
-        assertEquals("11", currentVersion);
-        assertEquals(3, jdbcTemplate.queryForObject("""
+        assertEquals("12", currentVersion);
+        assertEquals(9, jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM information_schema.columns
                 WHERE table_schema = 'public'
                   AND (table_name, column_name) IN (
                     ('tedarikciler', 'kurum_id'),
                     ('bildirimler', 'olay_anahtari'),
-                    ('denetim_kayitlari', 'olay_anahtari')
+                    ('denetim_kayitlari', 'olay_anahtari'),
+                    ('admin_bootstrap_state', 'id'),
+                    ('admin_bootstrap_state', 'consumed'),
+                    ('admin_bootstrap_state', 'hedef_cuzdan_adresi'),
+                    ('admin_bootstrap_state', 'nonce'),
+                    ('admin_bootstrap_state', 'challenge_olusturulma_tarihi'),
+                    ('admin_bootstrap_state', 'challenge_sona_erme_tarihi')
                   )
                 """, Integer.class));
     }

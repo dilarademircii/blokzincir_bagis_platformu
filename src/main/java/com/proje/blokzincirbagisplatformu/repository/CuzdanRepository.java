@@ -3,9 +3,11 @@ package com.proje.blokzincirbagisplatformu.repository;
 
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -22,6 +24,30 @@ public interface CuzdanRepository extends JpaRepository<Cuzdan, Long> {
         WHERE LOWER(c.cuzdanAdresi) = LOWER(:cuzdanAdresi)
         """)
     Optional<Cuzdan> findByCuzdanAdresiIgnoreCase(
+            @Param("cuzdanAdresi") String cuzdanAdresi
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT c FROM Cuzdan c
+        JOIN FETCH c.kullanici
+        WHERE LOWER(c.cuzdanAdresi) = LOWER(:cuzdanAdresi)
+        """)
+    Optional<Cuzdan> findByCuzdanAdresiIgnoreCaseForUpdate(
+            @Param("cuzdanAdresi") String cuzdanAdresi
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT c FROM Cuzdan c
+            JOIN FETCH c.kullanici k
+            WHERE LOWER(c.cuzdanAdresi) = LOWER(:cuzdanAdresi)
+              AND c.durum =
+                  com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu.DOGRULANDI
+              AND k.hesapDurumu =
+                  com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu.AKTIF
+            """)
+    Optional<Cuzdan> findVerifiedActiveByAddressForUpdate(
             @Param("cuzdanAdresi") String cuzdanAdresi
     );
 
@@ -74,4 +100,3 @@ public interface CuzdanRepository extends JpaRepository<Cuzdan, Long> {
             @Param("adres") String adres
     );
 }
-
