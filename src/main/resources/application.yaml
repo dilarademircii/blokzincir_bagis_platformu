@@ -42,4 +42,8 @@ blockchain:
 
 app:
   dosya-yukleme:
-    kanit-belgeleri-dizini: uploads/kanit-belgeleri
+    kanit-belgeleri-dizini: ${FILE_UPLOAD_DIR:uploads/kanit-belgeleri}
+
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+

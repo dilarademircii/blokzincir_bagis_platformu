@@ -17,11 +17,12 @@ import com.proje.blokzincirbagisplatformu.repository.HarcamaRepository;
 import com.proje.blokzincirbagisplatformu.repository.KanitBelgesiRepository;
 import com.proje.blokzincirbagisplatformu.service.KanitBelgesiDosyaService;
 import com.proje.blokzincirbagisplatformu.service.KanitBelgesiService;
-
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
@@ -133,6 +134,32 @@ public class KanitBelgesiServiceImpl
                 kanitBelgesiDosyaService.dosyaKaydet(dosya);
 
         try {
+            if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+                kanitBelgesiDosyaService.dosyaSil(
+                        kaydedilenDosya.dosyaYolu()
+                );
+
+                throw new IllegalStateException(
+                        "Dosya yükleme işlemi için transaction aktif değil."
+                );
+            }
+
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCompletion(int status) {
+                            if (status != TransactionSynchronization.STATUS_COMMITTED) {
+                                try {
+                                    kanitBelgesiDosyaService.dosyaSil(
+                                            kaydedilenDosya.dosyaYolu()
+                                    );
+                                } catch (RuntimeException e) {
+                                    // Temizlik hatası ana transaction sonucunu değiştirmemeli.
+                                }
+                            }
+                        }
+                    }
+            );
             if (dosyaHashKayitliMi(kaydedilenDosya.dosyaHash())) {
                 throw new IllegalArgumentException(
                         "Bu dosya daha önce sisteme yüklenmiş."

@@ -268,24 +268,22 @@ public interface HarcamaRepository extends JpaRepository<Harcama, Long> {
     );
 
     @Query("""
-        SELECT new com.proje.blokzincirbagisplatformu.dto.response.HarcamaRaporSatiri(
-            h.paraBirimi,
-            COALESCE(SUM(CASE WHEN h.durum = :gerceklesti THEN h.tutar ELSE 0 END), 0),
-            COALESCE(SUM(CASE WHEN h.durum = :onaylandi THEN h.tutar ELSE 0 END), 0),
-            COALESCE(SUM(CASE WHEN h.durum = :reddedildi THEN h.tutar ELSE 0 END), 0),
-            SUM(CASE WHEN h.durum = :gerceklesti THEN 1L ELSE 0L END),
-            SUM(CASE WHEN h.durum = :onaylandi THEN 1L ELSE 0L END),
-            SUM(CASE WHEN h.durum = :reddedildi THEN 1L ELSE 0L END)
-        )
-        FROM Harcama h
-        WHERE (:kurumId IS NULL OR h.kampanya.kurum.id = :kurumId)
-          AND (:kampanyaId IS NULL OR h.kampanya.id = :kampanyaId)
-          AND h.olusturmaTarihi >= COALESCE(
-              :baslangic, h.olusturmaTarihi)
-          AND h.olusturmaTarihi <= COALESCE(
-              :bitis, h.olusturmaTarihi)
-        GROUP BY h.paraBirimi
-        """)
+    SELECT new com.proje.blokzincirbagisplatformu.dto.response.HarcamaRaporSatiri(
+        h.paraBirimi,
+        COALESCE(SUM(CASE WHEN h.durum = :gerceklesti THEN h.tutar ELSE 0 END), 0),
+        COALESCE(SUM(CASE WHEN h.durum = :onaylandi THEN h.tutar ELSE 0 END), 0),
+        COALESCE(SUM(CASE WHEN h.durum = :reddedildi THEN h.tutar ELSE 0 END), 0),
+        SUM(CASE WHEN h.durum = :gerceklesti THEN 1L ELSE 0L END),
+        SUM(CASE WHEN h.durum = :onaylandi THEN 1L ELSE 0L END),
+        SUM(CASE WHEN h.durum = :reddedildi THEN 1L ELSE 0L END)
+    )
+    FROM Harcama h
+    WHERE (:kurumId IS NULL OR h.kampanya.kurum.id = :kurumId)
+      AND (:kampanyaId IS NULL OR h.kampanya.id = :kampanyaId)
+      AND (:baslangic IS NULL OR h.olusturmaTarihi >= :baslangic)
+      AND (:bitis IS NULL OR h.olusturmaTarihi <= :bitis)
+    GROUP BY h.paraBirimi
+    """)
     java.util.List<HarcamaRaporSatiri> raporOzetiniGetir(
             @Param("kurumId") Long kurumId,
             @Param("kampanyaId") Long kampanyaId,
@@ -293,5 +291,5 @@ public interface HarcamaRepository extends JpaRepository<Harcama, Long> {
             @Param("bitis") LocalDateTime bitis,
             @Param("gerceklesti") HarcamaDurumu gerceklesti,
             @Param("onaylandi") HarcamaDurumu onaylandi,
-            @Param("reddedildi") HarcamaDurumu reddedildi);
-}
+            @Param("reddedildi") HarcamaDurumu reddedildi
+    );}

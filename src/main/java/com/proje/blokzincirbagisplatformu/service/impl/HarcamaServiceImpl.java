@@ -434,6 +434,7 @@ public class HarcamaServiceImpl extends TemelServiceImpl<Harcama>
             LocalDateTime bitis,
             Pageable pageable
     ) {
+        // Harcamalar, sisteme oluşturuldukları tarihe göre filtrelenir.
         return harcamaRepository.findByOlusturmaTarihiBetween(
                 baslangic,
                 bitis,

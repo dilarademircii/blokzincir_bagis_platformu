@@ -5,6 +5,7 @@ import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -106,7 +107,16 @@ public class JwtService {
                 .parseSignedClaims(token)
                 .getPayload();
     }
+    @PostConstruct
+    public void jwtAyarlariniKontrolEt() {
+        anahtarOlustur();
 
+        if (expiration <= 0) {
+            throw new IllegalStateException(
+                    "JWT geçerlilik süresi pozitif olmalıdır."
+            );
+        }
+    }
     private SecretKey anahtarOlustur() {
 
         if (secretKey == null || secretKey.isBlank()) {

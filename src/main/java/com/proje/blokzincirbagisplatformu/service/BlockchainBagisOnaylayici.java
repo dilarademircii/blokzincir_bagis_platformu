@@ -220,7 +220,6 @@ public class BlockchainBagisOnaylayici {
                 onaySayisi
         );
     }
-
     private void kayitliBlokCanonicalMi(BlockchainIslem islem)
             throws IOException {
         if (islem.getBlokNumarasi() == null || islem.getBlokHash() == null) {
@@ -234,9 +233,14 @@ public class BlockchainBagisOnaylayici {
         Optional<String> canonicalHash = canonicalBlokHashGetir(
                 BigInteger.valueOf(islem.getBlokNumarasi())
         );
+
         if (canonicalHash.isPresent()
                 && !canonicalHash.get().equalsIgnoreCase(islem.getBlokHash())) {
-            islemiGecersizKil(islem, "Onaylanan işlem reorg nedeniyle orphan oldu.");
+
+            logger.error(
+                    "Reorg tespit edildi. İşlem otomatik başarısız yapılmadı; manuel mutabakat gerekli. Hash: {}",
+                    islem.getTransactionHash()
+            );
         }
     }
 

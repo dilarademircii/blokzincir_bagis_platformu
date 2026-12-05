@@ -190,7 +190,6 @@ class BlokzincirBagisPlatformuApplicationTests {
                 openApi.at("/paths/~1api~1kullanicilar/get/"
                         + "x-required-authorization").asText());
     }
-
     @Test
     void apiContractDocumentsEveryOpenApiOperation() throws Exception {
         String document = mockMvc.perform(get("/v3/api-docs"))
@@ -198,63 +197,77 @@ class BlokzincirBagisPlatformuApplicationTests {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
+
         com.fasterxml.jackson.databind.JsonNode paths =
                 new com.fasterxml.jackson.databind.ObjectMapper()
                         .readTree(document)
                         .path("paths");
+
         String apiContract = Files.readString(
                 Path.of("API_ENDPOINTS.md"));
+
         Matcher rows = Pattern.compile(
-                "\\|\\s*(GET|POST|PUT|PATCH|DELETE)\\s*\\|\\s*`([^`]+)`"
-                        + "\\s*\\|[^|]*\\|\\s*([^|]+)\\|")
+                        "\\|\\s*(GET|POST|PUT|PATCH|DELETE)\\s*\\|\\s*`([^`]+)`"
+                                + "\\s*\\|[^|]*\\|\\s*([^|]+)\\|")
                 .matcher(apiContract);
+
         Pattern roleNames = Pattern.compile("['\"]([A-Z_]+)['\"]");
 
         int documentedOperations = 0;
         List<String> accessMismatches = new java.util.ArrayList<>();
+
         while (rows.find()) {
             String method = rows.group(1).toLowerCase();
             String path = rows.group(2).split("\\?", 2)[0]
                     .replaceAll("/$", "");
             String documentedAccess = rows.group(3);
-            String jsonPointer = "/"
-                    + path.replace("/", "~1");
+
+            String jsonPointer = "/" + path.replace("/", "~1");
+
             assertFalse(paths.at(jsonPointer).isMissingNode(),
                     "OpenAPI path missing from API_ENDPOINTS.md: " + path);
+
             assertFalse(paths.at(jsonPointer + "/" + method).isMissingNode(),
                     "OpenAPI method missing from API_ENDPOINTS.md: "
                             + method + " " + path);
+
             String policy = paths.at(jsonPointer + "/" + method
                     + "/x-required-authorization").asText();
+
             Matcher roles = roleNames.matcher(policy);
+
             while (roles.find()) {
                 if (!documentedAccess.contains(roles.group(1))) {
                     accessMismatches.add(method.toUpperCase() + " " + path
                             + " omits " + roles.group(1));
                 }
             }
+
             documentedOperations++;
         }
 
-        assertEquals(149, documentedOperations);
+        assertEquals(150, documentedOperations);
         assertTrue(accessMismatches.isEmpty(),
                 String.join("; ", accessMismatches));
     }
-
     @Test
     void everyProtectedOpenApiOperationRejectsAnonymousRequests()
             throws Exception {
+
         String document = mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
+
         com.fasterxml.jackson.databind.JsonNode paths =
                 new com.fasterxml.jackson.databind.ObjectMapper()
                         .readTree(document)
                         .path("paths");
+
         List<String> methods = List.of(
                 "get", "post", "put", "patch", "delete");
+
         List<String> anonymousOperations = List.of(
                 "POST /api/auth/wallet/nonce",
                 "POST /api/auth/wallet/verify",
@@ -262,47 +275,61 @@ class BlokzincirBagisPlatformuApplicationTests {
 
         int operations = 0;
         int protectedOperations = 0;
+
         List<String> expenseBlockchainOperations = List.of(
                 "GET /api/harcamalar/{id}/blockchain/proposal",
                 "GET /api/harcamalar/{id}/blockchain/approval",
                 "POST /api/harcamalar/{id}/blockchain/confirm");
+
         List<String> observedExpenseBlockchainOperations =
                 new java.util.ArrayList<>();
+
         var pathEntries = paths.fields();
+
         while (pathEntries.hasNext()) {
             var pathEntry = pathEntries.next();
             String path = pathEntry.getKey();
+
             if (!path.startsWith("/api/")) {
                 continue;
             }
+
             for (String method : methods) {
                 if (pathEntry.getValue().path(method).isMissingNode()) {
                     continue;
                 }
+
                 String operation = method.toUpperCase() + " " + path;
                 operations++;
+
                 if (anonymousOperations.contains(operation)) {
                     continue;
                 }
+
                 if (expenseBlockchainOperations.contains(operation)) {
                     observedExpenseBlockchainOperations.add(operation);
                 }
+
                 String concretePath = path.replaceAll("\\{[^/]+}", "1");
-                mockMvc.perform(org.springframework.test.web.servlet.request.
-                                MockMvcRequestBuilders.request(
-                                        HttpMethod.valueOf(method.toUpperCase()),
-                                        concretePath))
+
+                mockMvc.perform(
+                                org.springframework.test.web.servlet.request.
+                                        MockMvcRequestBuilders.request(
+                                                HttpMethod.valueOf(
+                                                        method.toUpperCase()),
+                                                concretePath))
                         .andExpect(status().isUnauthorized());
+
                 protectedOperations++;
             }
         }
 
-        assertEquals(149, operations);
-        assertEquals(146, protectedOperations);
+        assertEquals(150, operations);
+        assertEquals(147, protectedOperations);
+
         assertEquals(expenseBlockchainOperations.size(),
                 observedExpenseBlockchainOperations.size());
     }
-
     @Test
     void everyExplicitEndpointRolePolicyIsEvaluatedForAllFourRoles()
             throws Exception {

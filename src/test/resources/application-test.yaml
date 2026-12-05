@@ -22,3 +22,6 @@ blockchain:
 
 app:
   admin-bootstrap-mode: true
+
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

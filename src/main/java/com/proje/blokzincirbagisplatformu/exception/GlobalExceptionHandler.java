@@ -3,6 +3,7 @@ package com.proje.blokzincirbagisplatformu.exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -147,6 +148,28 @@ public class GlobalExceptionHandler {
         );
 
         return ResponseEntity.status(durumKodu).body(yanit);
+    }
+    // -------------------------------------------------------------------------
+// Veritabanı bütünlüğü ihlalleri (409 Conflict)
+// -------------------------------------------------------------------------
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<HataYaniti> veriButunluguIhlali(
+            DataIntegrityViolationException ex) {
+
+        logger.warn(
+                "Veritabanı bütünlüğü ihlali oluştu (type={}).",
+                ex.getClass().getSimpleName()
+        );
+
+        HataYaniti yanit = new HataYaniti(
+                HttpStatus.CONFLICT.value(),
+                "VERI_BUTUNLUGU_IHLALI",
+                "Bu işlem mevcut verilerle çakışıyor. "
+                        + "Lütfen bilgilerinizi kontrol edin."
+        );
+
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(yanit);
     }
 
     // -------------------------------------------------------------------------
