@@ -2,14 +2,21 @@ package com.proje.blokzincirbagisplatformu.service;
 
 import com.proje.blokzincirbagisplatformu.model.Bagis;
 import com.proje.blokzincirbagisplatformu.model.BlockchainIslem;
+import com.proje.blokzincirbagisplatformu.model.Kampanya;
 import com.proje.blokzincirbagisplatformu.model.enums.BagisDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.BildirimTuru;
 import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.BlockchainIslemTuru;
+import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.KampanyaDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.repository.BagisRepository;
 import com.proje.blokzincirbagisplatformu.repository.BlockchainIslemRepository;
+import com.proje.blokzincirbagisplatformu.repository.KampanyaRepository;
+import com.proje.blokzincirbagisplatformu.repository.KullaniciRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -39,6 +46,8 @@ public class BlockchainBagisOnaylayici {
 
     private final BlockchainIslemRepository blockchainIslemRepository;
     private final BagisRepository bagisRepository;
+    private final KampanyaRepository kampanyaRepository;
+    private final KullaniciRepository kullaniciRepository;
     private final BildirimService bildirimService;
     private final DenetimKaydiService denetimKaydiService;
     private final Web3j web3j;
@@ -50,10 +59,35 @@ public class BlockchainBagisOnaylayici {
             BildirimService bildirimService,
             DenetimKaydiService denetimKaydiService,
             Web3j web3j,
+            int gerekliOnaySayisi
+    ) {
+        this(
+                blockchainIslemRepository,
+                bagisRepository,
+                null,
+                null,
+                bildirimService,
+                denetimKaydiService,
+                web3j,
+                gerekliOnaySayisi
+        );
+    }
+
+    @Autowired
+    public BlockchainBagisOnaylayici(
+            BlockchainIslemRepository blockchainIslemRepository,
+            BagisRepository bagisRepository,
+            KampanyaRepository kampanyaRepository,
+            KullaniciRepository kullaniciRepository,
+            BildirimService bildirimService,
+            DenetimKaydiService denetimKaydiService,
+            Web3j web3j,
             @Value("${blockchain.confirmations:12}") int gerekliOnaySayisi
     ) {
         this.blockchainIslemRepository = blockchainIslemRepository;
         this.bagisRepository = bagisRepository;
+        this.kampanyaRepository = kampanyaRepository;
+        this.kullaniciRepository = kullaniciRepository;
         this.bildirimService = bildirimService;
         this.denetimKaydiService = denetimKaydiService;
         this.web3j = web3j;
@@ -214,11 +248,50 @@ public class BlockchainBagisOnaylayici {
                 BildirimTuru.BAGIS,
                 "BAGIS_BASARILI:" + bagis.getId()
         );
+        kampanyaHedefiniKontrolEt(bagis.getKampanya());
         logger.info(
                 "Bağış için gerekli blockchain onayları alındı. Hash: {}, onay: {}",
                 islem.getTransactionHash(),
                 onaySayisi
         );
+    }
+
+    private void kampanyaHedefiniKontrolEt(Kampanya kampanyaRef) {
+        if (kampanyaRepository == null
+                || kampanyaRef == null
+                || kampanyaRef.getId() == null) {
+            return;
+        }
+        Long kampanyaId = kampanyaRef.getId();
+        Kampanya kampanya = kampanyaRepository
+                .findByIdWithLock(kampanyaId)
+                .orElse(null);
+        if (kampanya == null || kampanya.getDurum() != KampanyaDurumu.AKTIF) {
+            return;
+        }
+        java.math.BigDecimal basariliBagisToplami =
+                bagisRepository.kampanyaBagisTutariGetir(
+                        kampanyaId, BagisDurumu.BASARILI);
+        if (basariliBagisToplami != null
+                && kampanya.getHedefTutar() != null
+                && basariliBagisToplami.compareTo(kampanya.getHedefTutar()) >= 0) {
+            kampanya.setDurum(KampanyaDurumu.TAMAMLANDI);
+            kampanyaRepository.save(kampanya);
+            if (kullaniciRepository != null && kampanya.getKurum() != null) {
+                kullaniciRepository.findByKurum_IdAndRol(
+                                kampanya.getKurum().getId(),
+                                KullaniciRol.KURUM_YONETICISI)
+                        .stream()
+                        .filter(k -> k.getHesapDurumu() == HesapDurumu.AKTIF)
+                        .forEach(k -> bildirimService.bildirimOlusturBirKez(
+                                k.getId(),
+                                "Kampanya hedefi tamamlandı",
+                                "Kampanya başarılı bağışlarla hedef tutarına ulaştı.",
+                                BildirimTuru.KAMPANYA,
+                                "KAMPANYA_HEDEFI:" + kampanyaId + ":"
+                                        + k.getId()));
+            }
+        }
     }
     private void kayitliBlokCanonicalMi(BlockchainIslem islem)
             throws IOException {

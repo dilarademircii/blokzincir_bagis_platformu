@@ -4,6 +4,7 @@ package com.proje.blokzincirbagisplatformu.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.proje.blokzincirbagisplatformu.exception.HataYaniti;
 import com.proje.blokzincirbagisplatformu.security.JwtAuthenticationFilter;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
@@ -22,9 +23,9 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
-import java.nio.charset.StandardCharsets;
 
 @Configuration
 @EnableMethodSecurity(prePostEnabled = true)
@@ -38,7 +39,8 @@ public class SecurityConfig {
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper
+    ) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.objectMapper = objectMapper;
     }
@@ -55,42 +57,54 @@ public class SecurityConfig {
                         cors.configurationSource(corsConfigurationSource())
                 )
 
-                // JWT kullanıldığı için oturum tabanlı CSRF koruması kullanılmıyor.
+                // JWT kullanıldığı için CSRF koruması devre dışı.
                 .csrf(csrf -> csrf.disable())
 
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
 
-                // Sunucu tarafında HTTP oturumu tutulmaz.
+                // Sunucu tarafında oturum tutulmaz.
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(
                                 SessionCreationPolicy.STATELESS
                         )
                 )
 
+                // Güvenlik hatalarının standart JSON formatında dönmesi.
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, error) ->
                                 securityError(
                                         response,
                                         HttpStatus.UNAUTHORIZED,
                                         "KIMLIK_DOGRULANMADI",
-                                        "Geçerli bir erişim tokenı gereklidir."))
+                                        "Geçerli bir erişim tokenı gereklidir."
+                                )
+                        )
                         .accessDeniedHandler((request, response, error) ->
                                 securityError(
                                         response,
                                         HttpStatus.FORBIDDEN,
                                         "YETKISIZ_ERISIM",
-                                        "Bu işlemi gerçekleştirmek için "
-                                                + "yetkiniz bulunmamaktadır.")))
+                                        "Bu işlemi gerçekleştirmek için yetkiniz bulunmamaktadır."
+                                )
+                        )
+                )
 
                 .authorizeHttpRequests(auth -> auth
 
-                        // Sadece cüzdan ile giriş için gereken adresler açık.
+                        // İlk cüzdan girişi ve kayıt işlemleri.
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/auth/wallet/nonce",
                                 "/api/auth/wallet/verify",
                                 "/api/kullanicilar/kayit"
+                        ).permitAll()
+
+                        // Kampanyaları giriş yapmadan görüntüleme.
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/kampanyalar",
+                                "/api/kampanyalar/**"
                         ).permitAll()
 
                         // Swagger dokümantasyonu.
@@ -113,27 +127,36 @@ public class SecurityConfig {
         return http.build();
     }
 
+    // Güvenlik hata yanıtı.
     private void securityError(
             jakarta.servlet.http.HttpServletResponse response,
             HttpStatus status,
             String code,
-            String message) throws java.io.IOException {
+            String message
+    ) throws java.io.IOException {
+
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setHeader("Cache-Control", "no-store");
-        objectMapper.writeValue(response.getOutputStream(),
-                new HataYaniti(status.value(), code, message));
+
+        objectMapper.writeValue(
+                response.getOutputStream(),
+                new HataYaniti(status.value(), code, message)
+        );
     }
 
+    // Kullanıcı adı/parola girişi devre dışı.
     @Bean
     public UserDetailsService jwtOnlyUserDetailsService() {
         return username -> {
             throw new UsernameNotFoundException(
-                    "Kullanıcı adı/parola girişi bu uygulamada etkin değil.");
+                    "Kullanıcı adı/parola girişi bu uygulamada etkin değil."
+            );
         };
     }
 
+    // CORS ayarları.
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
@@ -168,7 +191,7 @@ public class SecurityConfig {
                 "Authorization"
         ));
 
-        // Kimlik doğrulama Bearer token ile yapılıyor, cookie kullanılmıyor.
+        // Cookie kullanılmıyor, Bearer token kullanılıyor.
         configuration.setAllowCredentials(false);
 
         configuration.setMaxAge(3600L);

@@ -10,7 +10,6 @@ import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.repository.KullaniciRepository;
 import com.proje.blokzincirbagisplatformu.service.CuzdanService;
-import com.proje.blokzincirbagisplatformu.service.JwtService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -339,6 +338,10 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
             cuzdan.setDogrulamaTarihi(LocalDateTime.now());
         } else {
             cuzdan.setDogrulamaTarihi(null);
+            if (yeniDurum == CuzdanDurumu.IPTAL) {
+                cuzdan.setNonce(null);
+                cuzdan.setNonceOlusturmaTarihi(null);
+            }
         }
 
         return cuzdanRepository.save(cuzdan);
@@ -357,7 +360,7 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
 
         if (cuzdan.getDurum() == CuzdanDurumu.IPTAL) {
             throw new IllegalArgumentException(
-                    "İptal edilmiş cüzdan doğrulanamaz."
+                    "İptal edilmiş cüzdan için nonce oluşturulamaz."
             );
         }
 
@@ -369,6 +372,8 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
                     "Aktif kullanıcı hesabı gereklidir."
             );
         }
+
+        enforceAuthenticatedWalletOwnershipIfPresent(kullanici);
 
         byte[] rastgeleByte = new byte[16];
         secureRandom.nextBytes(rastgeleByte);
@@ -416,6 +421,8 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
                     "Aktif kullanıcı hesabı gereklidir."
             );
         }
+
+        enforceAuthenticatedWalletOwnershipIfPresent(kullanici);
 
         if (cuzdan.getNonce() == null ||
                 cuzdan.getNonceOlusturmaTarihi() == null) {
@@ -500,13 +507,44 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
                 kullanici.getRol()
         );
     }
+    private void enforceAuthenticatedWalletOwnershipIfPresent(Kullanici targetOwner) {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof String callerWallet)
+                || callerWallet.isBlank()) {
+            return;
+        }
+        Kullanici caller = authenticatedUser();
+        if (caller.getRol() != KullaniciRol.SISTEM_YONETICISI
+                && !Objects.equals(caller.getId(), targetOwner.getId())) {
+            throw new AccessDeniedException(
+                    "Yalnızca kendi cüzdanınız için doğrulama işlemi yapabilirsiniz."
+            );
+        }
+    }
 
-    private Cuzdan cuzdanGetir(Long cuzdanId) {
-        return cuzdanRepository.findById(cuzdanId)
+    private Cuzdan cuzdanGetir(Long id) {
+        return cuzdanRepository.findById(id)
                 .orElseThrow(() ->
                         new EntityNotFoundException(
-                                "Cüzdan bulunamadı. Cüzdan ID: " + cuzdanId
+                                "Cüzdan bulunamadı. Cüzdan ID: " + id
                         )
                 );
+    }
+    @Override
+    public void sil(Long id) {
+        Cuzdan cuzdan = cuzdanGetir(id);
+
+        // Cüzdanı fiziksel olarak silmek yerine iptal et.
+        cuzdan.setDurum(CuzdanDurumu.IPTAL);
+
+        // Doğrulama ve nonce bilgilerini temizle.
+        cuzdan.setDogrulamaTarihi(null);
+        cuzdan.setNonce(null);
+        cuzdan.setNonceOlusturmaTarihi(null);
+
+        cuzdanRepository.save(cuzdan);
     }
 }

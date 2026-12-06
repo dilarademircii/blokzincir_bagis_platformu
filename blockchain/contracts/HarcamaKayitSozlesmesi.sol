@@ -1,3 +1,4 @@
+
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
@@ -13,6 +14,7 @@ contract HarcamaKayitSozlesmesi {
         address proposer;
         bool exists;
         bool recorded;
+        bool cancelled;
     }
 
     mapping(uint256 => mapping(address => bool)) public institutionManagers;
@@ -24,7 +26,12 @@ contract HarcamaKayitSozlesmesi {
         address indexed manager,
         bool authorized
     );
-    event ExpenseApproverSet(address indexed approver, bool authorized);
+
+    event ExpenseApproverSet(
+        address indexed approver,
+        bool authorized
+    );
+
     event ExpenseProposed(
         uint256 indexed expenseId,
         uint256 indexed institutionId,
@@ -34,6 +41,16 @@ contract HarcamaKayitSozlesmesi {
         bytes32 evidenceHash,
         address proposer
     );
+
+    event ExpenseCancelled(
+        uint256 indexed expenseId,
+        uint256 indexed institutionId,
+        uint256 indexed campaignId,
+        address proposer,
+        address cancelledBy,
+        uint256 cancelledAt
+    );
+
     event ExpenseRecorded(
         uint256 indexed expenseId,
         uint256 indexed campaignId,
@@ -62,8 +79,14 @@ contract HarcamaKayitSozlesmesi {
     ) external onlyOwner {
         require(institutionId > 0, "Invalid institution");
         require(manager != address(0), "Invalid manager");
+
         institutionManagers[institutionId][manager] = authorized;
-        emit InstitutionManagerSet(institutionId, manager, authorized);
+
+        emit InstitutionManagerSet(
+            institutionId,
+            manager,
+            authorized
+        );
     }
 
     function setExpenseApprover(
@@ -71,7 +94,9 @@ contract HarcamaKayitSozlesmesi {
         bool authorized
     ) external onlyOwner {
         require(approver != address(0), "Invalid approver");
+
         expenseApprovers[approver] = authorized;
+
         emit ExpenseApproverSet(approver, authorized);
     }
 
@@ -84,15 +109,24 @@ contract HarcamaKayitSozlesmesi {
         bytes32 evidenceHash
     ) external {
         require(expenseId > 0, "Invalid expense");
-        require(institutionId > 0 && campaignId > 0, "Invalid relation");
+        require(
+            institutionId > 0 && campaignId > 0,
+            "Invalid relation"
+        );
         require(amountWei > 0, "Invalid amount");
         require(recipient != address(0), "Invalid recipient");
         require(evidenceHash != bytes32(0), "Missing evidence");
+
         require(
             institutionManagers[institutionId][msg.sender],
             "Unauthorized institution manager"
         );
-        require(!proposals[expenseId].exists, "Expense already proposed");
+
+        // Önceden kullanılmış ID tekrar kullanılamaz.
+        require(
+            !proposals[expenseId].exists,
+            "Expense ID already used"
+        );
 
         proposals[expenseId] = Proposal({
             institutionId: institutionId,
@@ -102,7 +136,8 @@ contract HarcamaKayitSozlesmesi {
             evidenceHash: evidenceHash,
             proposer: msg.sender,
             exists: true,
-            recorded: false
+            recorded: false,
+            cancelled: false
         });
 
         emit ExpenseProposed(
@@ -116,14 +151,50 @@ contract HarcamaKayitSozlesmesi {
         );
     }
 
-    function approveExpense(uint256 expenseId) external {
+    function cancelExpense(uint256 expenseId) external {
         Proposal storage proposal = proposals[expenseId];
+
         require(proposal.exists, "Expense proposal not found");
         require(!proposal.recorded, "Expense already recorded");
-        require(expenseApprovers[msg.sender], "Unauthorized expense approver");
-        require(msg.sender != proposal.proposer, "Self approval forbidden");
+        require(!proposal.cancelled, "Expense already cancelled");
+
+        // Yalnızca ilgili kurumun yetkili yöneticisi iptal edebilir.
+        require(
+            institutionManagers[proposal.institutionId][msg.sender],
+            "Unauthorized institution manager"
+        );
+
+        proposal.cancelled = true;
+
+        emit ExpenseCancelled(
+            expenseId,
+            proposal.institutionId,
+            proposal.campaignId,
+            proposal.proposer,
+            msg.sender,
+            block.timestamp
+        );
+    }
+
+    function approveExpense(uint256 expenseId) external {
+        Proposal storage proposal = proposals[expenseId];
+
+        require(proposal.exists, "Expense proposal not found");
+        require(!proposal.cancelled, "Expense already cancelled");
+        require(!proposal.recorded, "Expense already recorded");
+
+        require(
+            expenseApprovers[msg.sender],
+            "Unauthorized expense approver"
+        );
+
+        require(
+            msg.sender != proposal.proposer,
+            "Self approval forbidden"
+        );
 
         proposal.recorded = true;
+
         emit ExpenseRecorded(
             expenseId,
             proposal.campaignId,
@@ -148,10 +219,12 @@ contract HarcamaKayitSozlesmesi {
             bytes32 evidenceHash,
             address proposer,
             bool exists,
-            bool recorded
+            bool recorded,
+            bool cancelled
         )
     {
         Proposal storage proposal = proposals[expenseId];
+
         return (
             proposal.institutionId,
             proposal.campaignId,
@@ -160,7 +233,8 @@ contract HarcamaKayitSozlesmesi {
             proposal.evidenceHash,
             proposal.proposer,
             proposal.exists,
-            proposal.recorded
+            proposal.recorded,
+            proposal.cancelled
         );
     }
 }

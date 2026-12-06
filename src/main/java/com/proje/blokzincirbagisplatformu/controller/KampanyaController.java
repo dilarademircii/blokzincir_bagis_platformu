@@ -9,11 +9,14 @@ import com.proje.blokzincirbagisplatformu.mapper.KampanyaMapper;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.Kampanya;
 import com.proje.blokzincirbagisplatformu.model.Kullanici;
+import com.proje.blokzincirbagisplatformu.model.enums.BagisDurumu;
+import com.proje.blokzincirbagisplatformu.repository.BagisRepository;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.service.KampanyaService;
 
 import jakarta.validation.Valid;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.data.domain.PageRequest;
@@ -25,6 +28,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -34,14 +38,25 @@ public class KampanyaController {
     private final KampanyaService kampanyaService;
     private final KampanyaMapper kampanyaMapper;
     private final CuzdanRepository cuzdanRepository;
+    private final BagisRepository bagisRepository;
 
     public KampanyaController(
             KampanyaService kampanyaService,
             KampanyaMapper kampanyaMapper,
             CuzdanRepository cuzdanRepository) {
+        this(kampanyaService, kampanyaMapper, cuzdanRepository, null);
+    }
+
+    @Autowired
+    public KampanyaController(
+            KampanyaService kampanyaService,
+            KampanyaMapper kampanyaMapper,
+            CuzdanRepository cuzdanRepository,
+            BagisRepository bagisRepository) {
         this.kampanyaService = kampanyaService;
         this.kampanyaMapper = kampanyaMapper;
         this.cuzdanRepository = cuzdanRepository;
+        this.bagisRepository = bagisRepository;
     }
 
     // Kampanya oluşturma - Sistem Yöneticisi veya Kurum Yöneticisi
@@ -71,12 +86,9 @@ public class KampanyaController {
         Kampanya kampanya =
                 kampanyaService.kampanyaOlustur(request, cuzdanAdresi);
 
-        KampanyaResponse response =
-                kampanyaMapper.entityToResponse(kampanya);
-
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(response);
+                .body(responseOlustur(kampanya));
     }
 
     @PostMapping("/{id}/onaya-gonder")
@@ -84,7 +96,7 @@ public class KampanyaController {
     public ResponseEntity<KampanyaResponse> onayaGonder(
             @PathVariable Long id,
             @AuthenticationPrincipal String cuzdanAdresi) {
-        return ResponseEntity.ok(kampanyaMapper.entityToResponse(
+        return ResponseEntity.ok(responseOlustur(
                 kampanyaService.onayaGonder(id, cuzdanAdresi)));
     }
 
@@ -94,7 +106,7 @@ public class KampanyaController {
             @PathVariable Long id,
             @Valid @RequestBody KampanyaGuncelleRequest request,
             @AuthenticationPrincipal String cuzdanAdresi) {
-        return ResponseEntity.ok(kampanyaMapper.entityToResponse(
+        return ResponseEntity.ok(responseOlustur(
                 kampanyaService.kampanyaGuncelle(
                         id, request, cuzdanAdresi)));
     }
@@ -105,7 +117,7 @@ public class KampanyaController {
             @PathVariable Long id,
             @Valid @RequestBody KampanyaKararRequest request,
             @AuthenticationPrincipal String cuzdanAdresi) {
-        return ResponseEntity.ok(kampanyaMapper.entityToResponse(
+        return ResponseEntity.ok(responseOlustur(
                 kampanyaService.kampanyaKarariVer(id, request, cuzdanAdresi)));
     }
 
@@ -114,7 +126,7 @@ public class KampanyaController {
     public ResponseEntity<KampanyaResponse> iptalEt(
             @PathVariable Long id,
             @AuthenticationPrincipal String cuzdanAdresi) {
-        return ResponseEntity.ok(kampanyaMapper.entityToResponse(
+        return ResponseEntity.ok(responseOlustur(
                 kampanyaService.iptalEt(id, cuzdanAdresi)));
     }
 
@@ -127,7 +139,7 @@ public class KampanyaController {
                 kampanyaService.durumaGoreGetir(
                                 com.proje.blokzincirbagisplatformu.model.enums.KampanyaDurumu.AKTIF,
                                 normalizeSwaggerSort(pageable))
-                        .map(kampanyaMapper::entityToResponse)
+                        .map(this::responseOlustur)
                         .getContent();
 
         return ResponseEntity.ok(kampanyalar);
@@ -157,8 +169,29 @@ public class KampanyaController {
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Kampanya bulunamadı."));
 
-        KampanyaResponse response = kampanyaMapper.entityToResponse(kampanya);
+        return ResponseEntity.ok(responseOlustur(kampanya));
+    }
 
-        return ResponseEntity.ok(response);
+    private KampanyaResponse responseOlustur(Kampanya kampanya) {
+        KampanyaResponse response = kampanyaMapper.entityToResponse(kampanya);
+        if (response == null || bagisRepository == null || kampanya.getId() == null) {
+            return response;
+        }
+        BigDecimal toplamBagis = bagisRepository.kampanyaBagisTutariGetir(
+                kampanya.getId(), BagisDurumu.BASARILI);
+        return new KampanyaResponse(
+                response.id(),
+                response.baslik(),
+                response.aciklama(),
+                response.hedefTutar(),
+                response.paraBirimi(),
+                response.durum(),
+                response.kurumId(),
+                response.kurumAdi(),
+                toplamBagis != null ? toplamBagis : BigDecimal.ZERO,
+                response.baslangicTarihi(),
+                response.bitisTarihi(),
+                response.olusturmaTarihi()
+        );
     }
 }

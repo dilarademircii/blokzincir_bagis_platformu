@@ -7,12 +7,14 @@ import com.proje.blokzincirbagisplatformu.mapper.CuzdanMapper;
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
 import com.proje.blokzincirbagisplatformu.service.CuzdanService;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -132,10 +134,7 @@ public class CuzdanController {
             @RequestParam CuzdanDurumu durum
     ) {
         List<CuzdanResponse> response = cuzdanService
-                .durumIleGetir(
-                        durum,
-                        org.springframework.data.domain.Pageable.unpaged()
-                )
+                .durumIleGetir(durum, Pageable.unpaged())
                 .getContent()
                 .stream()
                 .map(cuzdanMapper::entityToResponse)
@@ -150,10 +149,7 @@ public class CuzdanController {
             @RequestParam String agAdi
     ) {
         List<CuzdanResponse> response = cuzdanService
-                .agAdiIleGetir(
-                        agAdi,
-                        org.springframework.data.domain.Pageable.unpaged()
-                )
+                .agAdiIleGetir(agAdi, Pageable.unpaged())
                 .getContent()
                 .stream()
                 .map(cuzdanMapper::entityToResponse)
@@ -181,9 +177,7 @@ public class CuzdanController {
     public ResponseEntity<List<CuzdanResponse>> dogrulanmisCuzdanlariGetir() {
 
         List<CuzdanResponse> response = cuzdanService
-                .dogrulanmisCuzdanlar(
-                        org.springframework.data.domain.Pageable.unpaged()
-                )
+                .dogrulanmisCuzdanlar(Pageable.unpaged())
                 .getContent()
                 .stream()
                 .map(cuzdanMapper::entityToResponse)
@@ -227,45 +221,43 @@ public class CuzdanController {
     // MetaMask doğrulaması için nonce oluşturma
     @PostMapping("/nonce")
     public ResponseEntity<NonceResponse> nonceOlustur(
-            @Valid @RequestBody NonceRequest request,
-            @AuthenticationPrincipal String authenticatedWallet
+            @Valid @RequestBody NonceRequest request
     ) {
-        kendiCuzdaniOlmali(request.cuzdanAdresi(), authenticatedWallet);
         String nonce = cuzdanService.nonceOlustur(
                 request.cuzdanAdresi()
         );
 
-        return ResponseEntity.ok(
-                new NonceResponse(nonce)
-        );
+        return ResponseEntity.ok(new NonceResponse(nonce));
     }
 
     // MetaMask imzasını doğrulama ve JWT üretme
     @PostMapping("/imza-dogrula")
     public ResponseEntity<TokenResponse> imzaDogrula(
-            @Valid @RequestBody ImzaDogrulaRequest request,
-            @AuthenticationPrincipal String authenticatedWallet
+            @Valid @RequestBody ImzaDogrulaRequest request
     ) {
-        kendiCuzdaniOlmali(request.cuzdanAdresi(), authenticatedWallet);
         String token = cuzdanService.imzaDogrulaVeTokenUret(
                 request.cuzdanAdresi(),
                 request.imzalananMesaj(),
                 request.imza()
         );
 
-        return ResponseEntity.ok(
-                new TokenResponse(token)
-        );
+        return ResponseEntity.ok(new TokenResponse(token));
     }
 
-    private void kendiCuzdaniOlmali(
-            String requestedWallet,
-            String authenticatedWallet
+    // İptal edilmiş cüzdanı yeniden doğrulamaya açma
+    @PatchMapping("/{id}/geri-yukle")
+    @PreAuthorize("hasRole('SISTEM_YONETICISI')")
+    public ResponseEntity<CuzdanResponse> geriYukle(
+            @PathVariable Long id
     ) {
-        if (authenticatedWallet == null
-                || !authenticatedWallet.equalsIgnoreCase(requestedWallet)) {
-            throw new AccessDeniedException("Yetkisiz erişim.");
-        }
+        Cuzdan cuzdan = cuzdanService.durumGuncelle(
+                id,
+                CuzdanDurumu.DOGRULANMADI
+        );
+
+        return ResponseEntity.ok(
+                cuzdanMapper.entityToResponse(cuzdan)
+        );
     }
 
     // Cüzdan silme - Sadece Sistem Yöneticisi
@@ -279,6 +271,7 @@ public class CuzdanController {
         return ResponseEntity.noContent().build();
     }
 
+    // İstek DTO kayıtları
     public record NonceRequest(
             @NotBlank(message = "Cüzdan adresi boş bırakılamaz.")
             String cuzdanAdresi

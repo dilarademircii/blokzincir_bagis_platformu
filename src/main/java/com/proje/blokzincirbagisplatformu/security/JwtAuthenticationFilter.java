@@ -8,10 +8,12 @@ import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.KullaniciRol;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.service.JwtService;
+
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -36,6 +38,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.cuzdanRepository = cuzdanRepository;
     }
 
+    // Herkese açık kampanya GET isteklerinde JWT aranmaz.
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+
+        String method = request.getMethod();
+        String path = request.getServletPath();
+
+        return method.equalsIgnoreCase("GET")
+                && (path.equals("/api/kampanyalar")
+                || path.startsWith("/api/kampanyalar/"));
+    }
+
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,
@@ -46,6 +60,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String authorizationHeader =
                 request.getHeader("Authorization");
 
+        // Token yoksa kimlik doğrulaması yapılmadan devam edilir.
         if (authorizationHeader == null
                 || !authorizationHeader.startsWith("Bearer ")) {
 
@@ -62,62 +77,80 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         try {
-            if (jwtService.tokenGecerliMi(token)) {
 
-                String walletAddress =
-                        jwtService.tokenIleCuzdanAdresiGetir(token);
-
-                if (walletAddress == null || walletAddress.isBlank()) {
-
-                    SecurityContextHolder.clearContext();
-
-                } else {
-                    Cuzdan cuzdan = cuzdanRepository
-                            .findByCuzdanAdresiIgnoreCase(walletAddress)
-                            .orElse(null);
-
-                    if (cuzdan == null
-                            || cuzdan.getDurum() != CuzdanDurumu.DOGRULANDI) {
-                        SecurityContextHolder.clearContext();
-                    } else {
-                        Kullanici kullanici = cuzdan.getKullanici();
-
-                        if (kullanici == null
-                                || kullanici.getHesapDurumu()
-                                != HesapDurumu.AKTIF
-                                || kullanici.getRol() == null) {
-                            SecurityContextHolder.clearContext();
-                        } else {
-                            KullaniciRol rol = kullanici.getRol();
-                            var authorities = List.of(
-                                    new SimpleGrantedAuthority(
-                                            "ROLE_" + rol.name()
-                                    )
-                            );
-
-                            UsernamePasswordAuthenticationToken authentication =
-                                    new UsernamePasswordAuthenticationToken(
-                                            walletAddress,
-                                            null,
-                                            authorities
-                                    );
-
-                            authentication.setDetails(
-                                    new WebAuthenticationDetailsSource()
-                                            .buildDetails(request)
-                            );
-
-                            SecurityContextHolder.getContext()
-                                    .setAuthentication(authentication);
-                        }
-                    }
-                }
-
-            } else {
+            // JWT geçerlilik kontrolü.
+            if (!jwtService.tokenGecerliMi(token)) {
                 SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
             }
 
+            // Token içerisinden cüzdan adresini al.
+            String walletAddress =
+                    jwtService.tokenIleCuzdanAdresiGetir(token);
+
+            if (walletAddress == null || walletAddress.isBlank()) {
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            // Cüzdanı veritabanından bul.
+            Cuzdan cuzdan = cuzdanRepository
+                    .findByCuzdanAdresiIgnoreCase(walletAddress)
+                    .orElse(null);
+
+            if (cuzdan == null) {
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            Kullanici kullanici = cuzdan.getKullanici();
+
+            // Kullanıcı hesap durumu ve rol kontrolü.
+            if (kullanici == null
+                    || kullanici.getHesapDurumu() != HesapDurumu.AKTIF
+                    || kullanici.getRol() == null) {
+
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            // Cüzdan doğrulanmış olmalı.
+            if (cuzdan.getDurum() != CuzdanDurumu.DOGRULANDI) {
+
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            // Kullanıcı rolünü Spring Security yetkisine dönüştür.
+            KullaniciRol rol = kullanici.getRol();
+
+            var authorities = List.of(
+                    new SimpleGrantedAuthority("ROLE_" + rol.name())
+            );
+
+            UsernamePasswordAuthenticationToken authentication =
+                    new UsernamePasswordAuthenticationToken(
+                            walletAddress,
+                            null,
+                            authorities
+                    );
+
+            authentication.setDetails(
+                    new WebAuthenticationDetailsSource()
+                            .buildDetails(request)
+            );
+
+            SecurityContextHolder.getContext()
+                    .setAuthentication(authentication);
+
         } catch (RuntimeException e) {
+
+            // Geçersiz token ile kimlik oluşturulmaz.
             SecurityContextHolder.clearContext();
         }
 

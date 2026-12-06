@@ -180,8 +180,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<HataYaniti> genelHata(Exception ex) {
 
         logger.error(
-                "Beklenmeyen bir sunucu hatası oluştu (type={}).",
-                ex.getClass().getSimpleName()
+                "Beklenmeyen bir sunucu hatası oluştu.",
+                ex
         );
 
         HataYaniti yanit = new HataYaniti(

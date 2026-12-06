@@ -1,5 +1,8 @@
 
 spring:
+  config:
+    import: optional:file:.env[.properties]
+
   datasource:
     url: jdbc:postgresql://localhost:5432/blokzincir_bagis_db
     username: ${DB_USERNAME:postgres}

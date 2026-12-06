@@ -145,11 +145,17 @@ public class KullaniciServiceImpl extends TemelServiceImpl<Kullanici>
         return kullaniciRepository.findByKurum_IdAndHesapDurumu(kurumId, hesapDurumu, pageable);
     }
 
+
     @Override
     @Transactional(readOnly = true)
     public Page<Kullanici> ara(String arama, Pageable pageable) {
-        return kullaniciRepository.kullaniciAra(arama, pageable);
+        if (arama == null || arama.isBlank()) {
+            return Page.empty(pageable);
+        }
+
+        return kullaniciRepository.kullaniciAra(arama.trim(), pageable);
     }
+
 
     @Override
     @Transactional(readOnly = true)
@@ -213,5 +219,25 @@ public class KullaniciServiceImpl extends TemelServiceImpl<Kullanici>
     private Kullanici kullaniciGetir(Long kullaniciId) {
         return kullaniciRepository.findById(kullaniciId)
                 .orElseThrow(() -> new EntityNotFoundException("Kullanıcı", kullaniciId));
+    }
+    @Override
+    @Transactional(readOnly = true)
+    public List<Kullanici> tumunuGetir() {
+        return kullaniciRepository.tumKullanicilariKurumlariylaGetir();
+    }
+    @Override
+    public void sil(Long id) {
+        Kullanici kullanici = kullaniciGetir(id);
+
+        // Kullanıcıyı fiziksel olarak silme.
+        // Hesabını pasife al ve cüzdan ilişkisini koru.
+        kullanici.setHesapDurumu(HesapDurumu.PASIF);
+
+        kullaniciRepository.save(kullanici);
+    }
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Kullanici> idIleGetir(Long id) {
+        return kullaniciRepository.idIleKurumuylaGetir(id);
     }
 }

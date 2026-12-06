@@ -17,6 +17,10 @@ import java.util.Optional;
 
 public interface BlockchainIslemRepository
         extends JpaRepository<BlockchainIslem, Long> {
+    boolean existsByHarcama_IdAndIslemTuru(
+            Long harcamaId,
+            BlockchainIslemTuru islemTuru
+    );
 
     // Transaction hash daha önce kaydedilmiş mi?
     boolean existsByTransactionHash(String transactionHash);

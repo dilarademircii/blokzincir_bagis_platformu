@@ -321,4 +321,33 @@ class JwtAuthenticationFilterTest {
         verify(filterChain).doFilter(request, response);
         verifyNoInteractions(jwtService);
     }
+
+    @Test
+    @DisplayName("Legacy wallet nonce route should still authenticate valid JWT")
+    void doFilter_LegacyWalletNonceRoute_ShouldAuthenticateValidJwt()
+            throws ServletException, IOException {
+
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/cuzdanlar/nonce");
+        request.setServletPath("/api/cuzdanlar/nonce");
+        request.addHeader("Authorization", "Bearer " + testToken);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        when(jwtService.tokenGecerliMi(testToken)).thenReturn(true);
+        when(jwtService.tokenIleCuzdanAdresiGetir(testToken))
+                .thenReturn(testWallet);
+        when(cuzdanRepository.findByCuzdanAdresiIgnoreCase(testWallet))
+                .thenReturn(Optional.of(wallet(
+                        CuzdanDurumu.DOGRULANDI,
+                        HesapDurumu.AKTIF,
+                        KullaniciRol.BAGISCI
+                )));
+
+        filter.doFilter(request, response, filterChain);
+
+        Authentication auth =
+                SecurityContextHolder.getContext().getAuthentication();
+        assertNotNull(auth);
+        assertEquals(testWallet, auth.getPrincipal());
+        verify(filterChain).doFilter(request, response);
+    }
 }

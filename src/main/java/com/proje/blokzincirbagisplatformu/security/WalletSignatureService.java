@@ -2,7 +2,9 @@
 package com.proje.blokzincirbagisplatformu.security;
 
 import com.proje.blokzincirbagisplatformu.model.Cuzdan;
+import com.proje.blokzincirbagisplatformu.model.Kullanici;
 import com.proje.blokzincirbagisplatformu.model.enums.CuzdanDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.HesapDurumu;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +43,15 @@ public class WalletSignatureService {
         if (cuzdan.getDurum() == CuzdanDurumu.IPTAL) {
             throw new IllegalStateException(
                     "İptal edilmiş cüzdan doğrulanamaz."
+            );
+        }
+
+        Kullanici kullanici = cuzdan.getKullanici();
+        if (kullanici != null
+                && kullanici.getHesapDurumu() != null
+                && kullanici.getHesapDurumu() != HesapDurumu.AKTIF) {
+            throw new IllegalStateException(
+                    "Hesabınız aktif değil."
             );
         }
 

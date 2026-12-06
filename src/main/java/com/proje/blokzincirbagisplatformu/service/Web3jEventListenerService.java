@@ -1,3 +1,4 @@
+
 package com.proje.blokzincirbagisplatformu.service;
 
 import com.proje.blokzincirbagisplatformu.model.BlockchainEvent;
@@ -33,7 +34,9 @@ public class Web3jEventListenerService {
 
     private static final Logger logger =
             LoggerFactory.getLogger(Web3jEventListenerService.class);
+
     private static final long SEPOLIA_CHAIN_ID = 11155111L;
+
     private static final Event BAGIS_YAPILDI_EVENT = new Event(
             "BagisYapildi",
             Arrays.asList(
@@ -63,6 +66,7 @@ public class Web3jEventListenerService {
             @Value("${blockchain.event-scan-chunk-size:1000}")
             int blockChunkSize,
             @Value("${blockchain.confirmations:12}") int confirmations) {
+
         this.web3j = web3j;
         this.ingestionService = ingestionService;
         this.eventRepository = eventRepository;
@@ -71,10 +75,22 @@ public class Web3jEventListenerService {
         this.configuredStartBlock = configuredStartBlock;
         this.blockChunkSize = blockChunkSize;
         this.reorgLookback = confirmations + 2;
-        if (configuredStartBlock < 0 || blockChunkSize < 1
+
+        if (configuredStartBlock < 0
+                || blockChunkSize < 1
                 || confirmations < 1) {
             throw new IllegalArgumentException(
                     "Blockchain event scan configuration is invalid.");
+        }
+
+        if (contractAddress == null || contractAddress.isBlank()) {
+            logger.warn(
+                    "Blockchain contract address is not configured. "
+                            + "Scheduled event scanning is disabled.");
+        } else if (!contractAddress.matches("0x[0-9a-fA-F]{40}")) {
+            logger.error(
+                    "Configured blockchain contract address is invalid. "
+                            + "Scheduled event scanning is disabled.");
         }
     }
 
@@ -82,45 +98,76 @@ public class Web3jEventListenerService {
             fixedDelayString =
                     "${blockchain.event-scan-interval-ms:30000}")
     public void blockchainEventleriniTara() {
+
+        if (contractAddress == null || contractAddress.isBlank()) {
+            logger.debug(
+                    "Blockchain event scanning skipped: "
+                            + "contract address is not configured.");
+            return;
+        }
+
+        if (!contractAddress.matches("0x[0-9a-fA-F]{40}")) {
+            logger.error(
+                    "Blockchain event scanning skipped: "
+                            + "contract address is invalid.");
+            return;
+        }
+
         try {
             BigInteger latestBlock = web3j.ethBlockNumber()
                     .send().getBlockNumber();
+
             if (latestBlock == null || latestBlock.signum() < 0) {
-                logger.warn("Blockchain RPC geçerli son blok döndürmedi.");
+                logger.warn(
+                        "Blockchain RPC geçerli son blok döndürmedi.");
                 return;
             }
 
-            BigInteger rpcChainId = web3j.ethChainId().send().getChainId();
+            BigInteger rpcChainId = web3j.ethChainId()
+                    .send().getChainId();
+
             if (rpcChainId == null
                     || !BigInteger.valueOf(SEPOLIA_CHAIN_ID)
                     .equals(rpcChainId)) {
                 logger.error(
-                        "Blockchain RPC chain ID does not match configured Sepolia network.");
+                        "Blockchain RPC chain ID does not match "
+                                + "configured Sepolia network.");
                 return;
             }
 
             long latest = latestBlock.longValueExact();
+
             reorgKontrolEt(latest);
 
             long cursor = cursorRepository.findById(SEPOLIA_CHAIN_ID)
                     .map(BlockchainEventTaramaDurumu::getSonTarananBlok)
                     .orElse(configuredStartBlock - 1);
+
             long fromBlock = Math.max(
                     configuredStartBlock,
                     Math.max(0, cursor - reorgLookback + 1));
+
             if (fromBlock > latest) {
                 return;
             }
+
             long toBlock = Math.min(
-                    latest, fromBlock + blockChunkSize - 1L);
+                    latest,
+                    fromBlock + blockChunkSize - 1L);
+
             loglariKaydet(fromBlock, toBlock);
+
         } catch (IOException e) {
             logger.warn(
                     "Blockchain event taraması RPC hatası nedeniyle ertelendi; "
                             + "sonraki taramada aynı bloktan sürdürülecek.",
                     e);
+
         } catch (ArithmeticException | IllegalArgumentException e) {
-            logger.error("Blockchain event taraması başarısız oldu.", e);
+            logger.error(
+                    "Blockchain event taraması başarısız oldu.",
+                    e);
+
         } catch (RuntimeException e) {
             logger.error(
                     "Blockchain event taraması beklenmeyen bir hatayla "
@@ -131,12 +178,19 @@ public class Web3jEventListenerService {
 
     private void loglariKaydet(long fromBlock, long toBlock)
             throws IOException {
+
         EthFilter filter = new EthFilter(
-                DefaultBlockParameter.valueOf(BigInteger.valueOf(fromBlock)),
-                DefaultBlockParameter.valueOf(BigInteger.valueOf(toBlock)),
+                DefaultBlockParameter.valueOf(
+                        BigInteger.valueOf(fromBlock)),
+                DefaultBlockParameter.valueOf(
+                        BigInteger.valueOf(toBlock)),
                 contractAddress);
-        filter.addOptionalTopics(EventEncoder.encode(BAGIS_YAPILDI_EVENT));
+
+        filter.addOptionalTopics(
+                EventEncoder.encode(BAGIS_YAPILDI_EVENT));
+
         EthLog response = web3j.ethGetLogs(filter).send();
+
         if (response.hasError()) {
             throw new IOException(
                     "Blockchain RPC log sorgusunu reddetti: "
@@ -148,31 +202,49 @@ public class Web3jEventListenerService {
                 .filter(Log.class::isInstance)
                 .map(Log.class::cast)
                 .toList();
+
         ingestionService.kaydetVeIlerle(
                 SEPOLIA_CHAIN_ID, logs, toBlock);
     }
 
-    private void reorgKontrolEt(long latestBlock) throws IOException {
+    private void reorgKontrolEt(long latestBlock)
+            throws IOException {
+
         long minimumBlock = Math.max(
-                configuredStartBlock, latestBlock - reorgLookback + 1);
+                configuredStartBlock,
+                latestBlock - reorgLookback + 1);
+
         List<BlockchainEvent> events = eventRepository
                 .findByChainIdAndBlokNumarasiGreaterThanEqual(
                         SEPOLIA_CHAIN_ID, minimumBlock);
+
         Map<Long, String> canonicalHashes = new HashMap<>();
+
         for (BlockchainEvent event : events) {
-            String canonicalHash = canonicalHashes.get(event.getBlokNumarasi());
+
+            String canonicalHash =
+                    canonicalHashes.get(event.getBlokNumarasi());
+
             if (canonicalHash == null) {
+
                 EthBlock blockResponse = web3j.ethGetBlockByNumber(
                         DefaultBlockParameter.valueOf(
-                                BigInteger.valueOf(event.getBlokNumarasi())),
+                                BigInteger.valueOf(
+                                        event.getBlokNumarasi())),
                         false).send();
+
                 EthBlock.Block block = blockResponse.getBlock();
+
                 if (block == null || block.getHash() == null) {
                     continue;
                 }
+
                 canonicalHash = block.getHash();
-                canonicalHashes.put(event.getBlokNumarasi(), canonicalHash);
+
+                canonicalHashes.put(
+                        event.getBlokNumarasi(), canonicalHash);
             }
+
             ingestionService.canonicalDurumunuUzlastir(
                     SEPOLIA_CHAIN_ID,
                     event.getBlokNumarasi(),

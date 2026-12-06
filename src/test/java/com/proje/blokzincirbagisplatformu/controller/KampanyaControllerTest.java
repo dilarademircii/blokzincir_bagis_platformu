@@ -1,9 +1,16 @@
 package com.proje.blokzincirbagisplatformu.controller;
 
+import com.proje.blokzincirbagisplatformu.dto.response.KampanyaResponse;
 import com.proje.blokzincirbagisplatformu.mapper.KampanyaMapper;
+import com.proje.blokzincirbagisplatformu.model.Kampanya;
+import com.proje.blokzincirbagisplatformu.model.enums.BagisDurumu;
 import com.proje.blokzincirbagisplatformu.model.enums.KampanyaDurumu;
+import com.proje.blokzincirbagisplatformu.repository.BagisRepository;
 import com.proje.blokzincirbagisplatformu.repository.CuzdanRepository;
 import com.proje.blokzincirbagisplatformu.service.KampanyaService;
+
+import java.math.BigDecimal;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -65,5 +72,28 @@ class KampanyaControllerTest {
 
         verify(kampanyaService).durumaGoreGetir(
                 KampanyaDurumu.AKTIF, requested);
+    }
+
+    @Test
+    void campaignDetailPopulatesCollectedDonationTotal() {
+        KampanyaMapper mapper = mock(KampanyaMapper.class);
+        BagisRepository bagisRepository = mock(BagisRepository.class);
+        KampanyaController wiredController = new KampanyaController(
+                kampanyaService, mapper, mock(CuzdanRepository.class), bagisRepository);
+
+        Kampanya campaign = new Kampanya();
+        campaign.setId(77L);
+        when(kampanyaService.erisilebilirKampanyaGetir(77L, "0xuser"))
+                .thenReturn(Optional.of(campaign));
+        when(mapper.entityToResponse(campaign)).thenReturn(new KampanyaResponse(
+                77L, "Test", "Desc", new BigDecimal("10"), "ETH",
+                KampanyaDurumu.AKTIF, 1L, "Kurum", null, null, null, null));
+        when(bagisRepository.kampanyaBagisTutariGetir(77L, BagisDurumu.BASARILI))
+                .thenReturn(new BigDecimal("2.5"));
+
+        var response = wiredController.idIleGetir(77L, "0xuser");
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals(new BigDecimal("2.5"), response.getBody().toplamBagisTutari());
     }
 }

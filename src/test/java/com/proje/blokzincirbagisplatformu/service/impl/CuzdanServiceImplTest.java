@@ -464,6 +464,53 @@ class CuzdanServiceImplTest {
         verify(cuzdanRepository, never()).save(any(Cuzdan.class));
     }
 
+    @Test
+    void authenticatedUserCannotRequestNonceForAnotherUsersWallet() {
+        Cuzdan loginWallet = wallet(
+                LOGIN_WALLET,
+                user(OWNER_ID, KullaniciRol.BAGISCI),
+                CuzdanDurumu.DOGRULANDI
+        );
+        Cuzdan otherWallet = wallet(
+                NEW_WALLET,
+                user(OTHER_USER_ID, KullaniciRol.BAGISCI),
+                CuzdanDurumu.DOGRULANMADI
+        );
+        authenticate(loginWallet);
+        when(cuzdanRepository.findByCuzdanAdresiIgnoreCase(NEW_WALLET))
+                .thenReturn(Optional.of(otherWallet));
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> service.nonceOlustur(NEW_WALLET)
+        );
+
+        verify(cuzdanRepository, never()).save(any(Cuzdan.class));
+    }
+
+    @Test
+    void cancellingWalletViaStatusUpdateClearsNonceAndVerification() {
+        Cuzdan wallet = wallet(
+                LOGIN_WALLET,
+                user(OWNER_ID, KullaniciRol.BAGISCI),
+                CuzdanDurumu.DOGRULANDI
+        );
+        wallet.setId(99L);
+        wallet.setNonce("active-nonce");
+        wallet.setNonceOlusturmaTarihi(LocalDateTime.now());
+        wallet.setDogrulamaTarihi(LocalDateTime.now());
+        when(cuzdanRepository.findById(99L)).thenReturn(Optional.of(wallet));
+        when(cuzdanRepository.save(any(Cuzdan.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Cuzdan updated = service.durumGuncelle(99L, CuzdanDurumu.IPTAL);
+
+        assertEquals(CuzdanDurumu.IPTAL, updated.getDurum());
+        Assertions.assertNull(updated.getDogrulamaTarihi());
+        Assertions.assertNull(updated.getNonce());
+        Assertions.assertNull(updated.getNonceOlusturmaTarihi());
+    }
+
     private void authenticate(Cuzdan wallet) {
         when(cuzdanRepository.findByCuzdanAdresiIgnoreCase(
                 wallet.getCuzdanAdresi()

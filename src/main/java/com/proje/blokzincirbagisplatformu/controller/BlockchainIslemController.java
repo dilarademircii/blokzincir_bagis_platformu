@@ -14,9 +14,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -43,55 +45,81 @@ public class BlockchainIslemController {
 
     // Blockchain ağ ve sözleşme bilgilerini getirir
     @GetMapping("/kontrol")
-    public Map<String, Object> blockchainKontrol() throws IOException {
-
-        return Map.of(
-                "agId", bagisSozlesmesiService.agIdGetir(),
-                "sozlesmeAdresi", bagisSozlesmesiService.getContractAddress(),
-                "sozlesmeDagitilmis",
-                bagisSozlesmesiService.sozlesmeDagitilmisMi()
-        );
+    public Map<String, Object> blockchainKontrol() {
+        try {
+            return Map.of(
+                    "agId", bagisSozlesmesiService.agIdGetir(),
+                    "sozlesmeAdresi", bagisSozlesmesiService.getContractAddress(),
+                    "sozlesmeDagitilmis",
+                    bagisSozlesmesiService.sozlesmeDagitilmisMi()
+            );
+        } catch (IOException e) {
+            throw rpcBaglantiHatasi(e);
+        }
     }
 
     @GetMapping("/harcama-kontrol")
-    public Map<String, Object> harcamaBlockchainKontrol() throws IOException {
-        return harcamaBlockchainKontrolService.kontrolEt();
+    public Map<String, Object> harcamaBlockchainKontrol() {
+        try {
+            return harcamaBlockchainKontrolService.kontrolEt();
+        } catch (IOException e) {
+            throw rpcBaglantiHatasi(e);
+        }
     }
 
     // Akıllı sözleşmenin toplam ETH bakiyesini getirir
     @GetMapping("/toplam-bakiye")
-    public Map<String, Object> toplamBakiye() throws IOException {
+    public Map<String, Object> toplamBakiye() {
+        try {
+            BigInteger bakiyeWei =
+                    bagisSozlesmesiService.toplamBakiyeGetir();
 
-        BigInteger bakiyeWei =
-                bagisSozlesmesiService.toplamBakiyeGetir();
+            BigDecimal bakiyeEth = new BigDecimal(bakiyeWei)
+                    .divide(new BigDecimal("1000000000000000000"));
 
-        BigDecimal bakiyeEth = new BigDecimal(bakiyeWei)
-                .divide(new BigDecimal("1000000000000000000"));
-
-        return Map.of(
-                "bakiyeWei", bakiyeWei,
-                "bakiyeEth", bakiyeEth
-        );
+            return Map.of(
+                    "bakiyeWei", bakiyeWei,
+                    "bakiyeEth", bakiyeEth
+            );
+        } catch (IOException e) {
+            throw rpcBaglantiHatasi(e);
+        }
     }
 
     // Kampanyanın blockchain üzerindeki toplam bağışını getirir
     @GetMapping("/kampanya/{kampanyaId}")
     public Map<String, Object> kampanyaToplamBagis(
             @PathVariable Long kampanyaId
-    ) throws IOException {
+    ) {
+        if (kampanyaId == null || kampanyaId <= 0) {
+            throw new IllegalArgumentException(
+                    "Geçerli bir kampanya ID girilmelidir."
+            );
+        }
+        try {
+            BigInteger bakiyeWei =
+                    bagisSozlesmesiService.kampanyaToplamBagisGetir(
+                            BigInteger.valueOf(kampanyaId)
+                    );
 
-        BigInteger bakiyeWei =
-                bagisSozlesmesiService.kampanyaToplamBagisGetir(
-                        BigInteger.valueOf(kampanyaId)
-                );
+            BigDecimal bakiyeEth = new BigDecimal(bakiyeWei)
+                    .divide(new BigDecimal("1000000000000000000"));
 
-        BigDecimal bakiyeEth = new BigDecimal(bakiyeWei)
-                .divide(new BigDecimal("1000000000000000000"));
+            return Map.of(
+                    "kampanyaId", kampanyaId,
+                    "toplamBagisWei", bakiyeWei,
+                    "toplamBagisEth", bakiyeEth
+            );
+        } catch (IOException e) {
+            throw rpcBaglantiHatasi(e);
+        }
+    }
 
-        return Map.of(
-                "kampanyaId", kampanyaId,
-                "toplamBagisWei", bakiyeWei,
-                "toplamBagisEth", bakiyeEth
+    private ResponseStatusException rpcBaglantiHatasi(IOException e) {
+        return new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Blockchain RPC ağına şu anda ulaşılamıyor.",
+                e
         );
     }
 

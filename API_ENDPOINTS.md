@@ -2,8 +2,9 @@
 
 Base URL: `http://localhost:8081`. All endpoints use JSON unless marked as
 multipart or PDF. All `/api/**` requests require `Authorization: Bearer <JWT>`
-except `POST /api/auth/wallet/nonce`, `POST /api/auth/wallet/verify`, and
-`POST /api/kullanicilar/kayit`. The legacy `/api/cuzdanlar/nonce` and
+except `POST /api/auth/wallet/nonce`, `POST /api/auth/wallet/verify`,
+`POST /api/kullanicilar/kayit`, `GET /api/kampanyalar`, and
+`GET /api/kampanyalar/{id}`. The legacy `/api/cuzdanlar/nonce` and
 `/api/cuzdanlar/imza-dogrula` routes are still protected by JWT. JWT subject is
 the verified wallet address; roles are loaded from the current database
 account, not trusted from a client or stale JWT claim. Roles: `BAGISCI`,
@@ -115,6 +116,7 @@ Paginated user routes accept Spring `Pageable` parameters (`page`, `size`,
 | GET | `/api/cuzdanlar/kullanici/{kullaniciId}/sayi` | → number | JWT |
 | GET | `/api/cuzdanlar/ag/sayi?agAdi=...` | → number | JWT |
 | GET | `/api/cuzdanlar/adres-ag?adres=...&agAdi=...` | → `CuzdanResponse` | JWT |
+| PATCH | `/api/cuzdanlar/{id}/geri-yukle` | No body → `CuzdanResponse` | SISTEM_YONETICISI |
 | DELETE | `/api/cuzdanlar/{id}` | No body | SISTEM_YONETICISI; 204 |
 
 ## 4. Institution applications
@@ -159,8 +161,8 @@ Decision request example:
 | PUT | `/api/kampanyalar/{id}` | `KampanyaGuncelleRequest` → `KampanyaResponse` | Owning KURUM_YONETICISI or SISTEM_YONETICISI |
 | PATCH | `/api/kampanyalar/{id}/karar` | `KampanyaKararRequest` → `KampanyaResponse` | SISTEM_YONETICISI |
 | PATCH | `/api/kampanyalar/{id}/iptal` | No body → `KampanyaResponse` | Owning KURUM_YONETICISI or SISTEM_YONETICISI |
-| GET | `/api/kampanyalar` | Pageable → active `KampanyaResponse[]` | JWT |
-| GET | `/api/kampanyalar/{id}` | → `KampanyaResponse` | JWT; visibility checked by service |
+| GET | `/api/kampanyalar` | Pageable → active `KampanyaResponse[]` | Anonymous |
+| GET | `/api/kampanyalar/{id}` | → `KampanyaResponse` | Anonymous for active campaigns; visibility checked by service for non-active |
 
 ## 7. Donations
 

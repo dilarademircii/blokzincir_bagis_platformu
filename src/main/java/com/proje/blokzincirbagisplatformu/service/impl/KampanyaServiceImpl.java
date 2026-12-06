@@ -377,6 +377,9 @@ public class KampanyaServiceImpl extends TemelServiceImpl<Kampanya>
     }
 
     private Kullanici aktifKullaniciGetir(String walletAddress) {
+        if (walletAddress == null || walletAddress.isBlank()) {
+            throw new AccessDeniedException("Cüzdan doğrulanamadı.");
+        }
         Cuzdan cuzdan = cuzdanRepository
                 .findByCuzdanAdresiIgnoreCase(walletAddress)
                 .orElseThrow(() -> new AccessDeniedException("Cüzdan doğrulanamadı."));

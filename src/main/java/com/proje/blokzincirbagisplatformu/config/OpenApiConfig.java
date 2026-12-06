@@ -49,6 +49,13 @@ public class OpenApiConfig {
                             .forEach(operation -> operation.setSecurity(List.of()));
                 }
             });
+            List.of("/api/kampanyalar", "/api/kampanyalar/{id}")
+                    .forEach(path -> {
+                        var pathItem = openApi.getPaths().get(path);
+                        if (pathItem != null && pathItem.getGet() != null) {
+                            pathItem.getGet().setSecurity(List.of());
+                        }
+                    });
         };
     }
 

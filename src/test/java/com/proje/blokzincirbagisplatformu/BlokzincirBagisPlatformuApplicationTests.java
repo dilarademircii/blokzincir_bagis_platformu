@@ -246,7 +246,7 @@ class BlokzincirBagisPlatformuApplicationTests {
             documentedOperations++;
         }
 
-        assertEquals(150, documentedOperations);
+        assertEquals(151, documentedOperations);
         assertTrue(accessMismatches.isEmpty(),
                 String.join("; ", accessMismatches));
     }
@@ -271,7 +271,9 @@ class BlokzincirBagisPlatformuApplicationTests {
         List<String> anonymousOperations = List.of(
                 "POST /api/auth/wallet/nonce",
                 "POST /api/auth/wallet/verify",
-                "POST /api/kullanicilar/kayit");
+                "POST /api/kullanicilar/kayit",
+                "GET /api/kampanyalar",
+                "GET /api/kampanyalar/{id}");
 
         int operations = 0;
         int protectedOperations = 0;
@@ -283,6 +285,7 @@ class BlokzincirBagisPlatformuApplicationTests {
 
         List<String> observedExpenseBlockchainOperations =
                 new java.util.ArrayList<>();
+        boolean observedWalletRestoreOperation = false;
 
         var pathEntries = paths.fields();
 
@@ -309,23 +312,40 @@ class BlokzincirBagisPlatformuApplicationTests {
                 if (expenseBlockchainOperations.contains(operation)) {
                     observedExpenseBlockchainOperations.add(operation);
                 }
+                if ("PATCH /api/cuzdanlar/{id}/geri-yukle".equals(operation)) {
+                    observedWalletRestoreOperation = true;
+                }
 
                 String concretePath = path.replaceAll("\\{[^/]+}", "1");
 
-                mockMvc.perform(
+                var result = mockMvc.perform(
                                 org.springframework.test.web.servlet.request.
                                         MockMvcRequestBuilders.request(
-                                                HttpMethod.valueOf(
-                                                        method.toUpperCase()),
+                                                HttpMethod.valueOf(method.toUpperCase()),
                                                 concretePath))
-                        .andExpect(status().isUnauthorized());
+                        .andReturn();
+
+                assertEquals(
+                        401,
+                        result.getResponse().getStatus(),
+                        "Kimlik doğrulaması olmadan beklenen 401 dönmedi. "
+                                + "İstek: " + operation
+                                + " | Gerçek durum: "
+                                + result.getResponse().getStatus()
+                                + " | Yanıt: "
+                                + result.getResponse().getContentAsString()
+                );
 
                 protectedOperations++;
             }
         }
 
-        assertEquals(150, operations);
-        assertEquals(147, protectedOperations);
+        assertEquals(151, operations);
+        assertEquals(146, protectedOperations);
+        assertTrue(observedWalletRestoreOperation);
+
+        mockMvc.perform(get("/api/kampanyalar"))
+                .andExpect(status().isOk());
 
         assertEquals(expenseBlockchainOperations.size(),
                 observedExpenseBlockchainOperations.size());
