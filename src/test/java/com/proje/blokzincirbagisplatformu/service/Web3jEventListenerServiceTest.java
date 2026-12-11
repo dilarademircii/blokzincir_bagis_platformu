@@ -23,6 +23,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -107,5 +109,97 @@ class Web3jEventListenerServiceTest {
                 SEPOLIA_CHAIN_ID, 95L, canonicalBlock.getHash());
         verify(ingestionService).kaydetVeIlerle(
                 eq(SEPOLIA_CHAIN_ID), eq(List.of()), eq(100L));
+    }
+
+    @Test
+    void skipsRedundantRpcCallsWhenBlockHasNotAdvanced() throws IOException {
+        Web3j web3j = mock(Web3j.class);
+        BlockchainEventIngestionService ingestionService =
+                mock(BlockchainEventIngestionService.class);
+        BlockchainEventRepository eventRepository =
+                mock(BlockchainEventRepository.class);
+        BlockchainEventTaramaDurumuRepository cursorRepository =
+                mock(BlockchainEventTaramaDurumuRepository.class);
+
+        BlockchainEventTaramaDurumu cursor =
+                new BlockchainEventTaramaDurumu();
+        cursor.setChainId(SEPOLIA_CHAIN_ID);
+        cursor.setSonTarananBlok(100L);
+        when(cursorRepository.findById(SEPOLIA_CHAIN_ID))
+                .thenReturn(Optional.of(cursor));
+        when(eventRepository.findByChainIdAndBlokNumarasiGreaterThanEqual(
+                SEPOLIA_CHAIN_ID, 87L))
+                .thenReturn(List.of());
+
+        EthChainId chainId = new EthChainId();
+        chainId.setResult("0xaa36a7");
+        Request<?, EthChainId> chainIdRequest = mock(Request.class);
+        doReturn(chainIdRequest).when(web3j).ethChainId();
+        when(chainIdRequest.send()).thenReturn(chainId);
+
+        EthBlockNumber latestBlock = new EthBlockNumber();
+        latestBlock.setResult("0x64");
+        Request<?, EthBlockNumber> latestBlockRequest = mock(Request.class);
+        doReturn(latestBlockRequest).when(web3j).ethBlockNumber();
+        when(latestBlockRequest.send()).thenReturn(latestBlock);
+
+        EthLog emptyLogs = new EthLog();
+        emptyLogs.setResult(List.of());
+        Request<?, EthLog> logsRequest = mock(Request.class);
+        doReturn(logsRequest).when(web3j).ethGetLogs(any(EthFilter.class));
+        when(logsRequest.send()).thenReturn(emptyLogs);
+
+        Web3jEventListenerService listener =
+                new Web3jEventListenerService(
+                        web3j,
+                        ingestionService,
+                        eventRepository,
+                        cursorRepository,
+                        CONTRACT,
+                        0,
+                        1000,
+                        12);
+
+        listener.blockchainEventleriniTara();
+        listener.blockchainEventleriniTara();
+
+        verify(web3j, times(1)).ethChainId();
+        verify(web3j, times(1)).ethGetLogs(any(EthFilter.class));
+        verify(ingestionService, times(1)).kaydetVeIlerle(
+                eq(SEPOLIA_CHAIN_ID), eq(List.of()), eq(100L));
+    }
+
+    @Test
+    void appliesBackoffAndDoesNotAdvanceCursorOn429RateLimit() throws IOException {
+        Web3j web3j = mock(Web3j.class);
+        BlockchainEventIngestionService ingestionService =
+                mock(BlockchainEventIngestionService.class);
+        BlockchainEventRepository eventRepository =
+                mock(BlockchainEventRepository.class);
+        BlockchainEventTaramaDurumuRepository cursorRepository =
+                mock(BlockchainEventTaramaDurumuRepository.class);
+
+        Request<?, EthChainId> chainIdRequest = mock(Request.class);
+        doReturn(chainIdRequest).when(web3j).ethChainId();
+        when(chainIdRequest.send()).thenThrow(
+                new RuntimeException("Invalid response received: 429; Too Many Requests"));
+
+        Web3jEventListenerService listener =
+                new Web3jEventListenerService(
+                        web3j,
+                        ingestionService,
+                        eventRepository,
+                        cursorRepository,
+                        CONTRACT,
+                        0,
+                        1000,
+                        12);
+
+        listener.blockchainEventleriniTara();
+        listener.blockchainEventleriniTara();
+
+        verify(web3j, times(1)).ethChainId();
+        verify(web3j, never()).ethBlockNumber();
+        verify(ingestionService, never()).kaydetVeIlerle(any(), any(), any(Long.class));
     }
 }

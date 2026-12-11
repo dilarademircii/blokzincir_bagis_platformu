@@ -17,6 +17,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -92,19 +94,27 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
-                        // İlk cüzdan girişi ve kayıt işlemleri.
+                        // İlk cüzdan girişi, e-posta kimlik doğrulama ve kayıt işlemleri.
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/auth/wallet/nonce",
                                 "/api/auth/wallet/verify",
+                                "/api/auth/kayit",
+                                "/api/auth/eposta-dogrula",
+                                "/api/auth/kod-tekrar-gonder",
+                                "/api/auth/giris",
+                                "/api/auth/sifremi-unuttum",
+                                "/api/auth/sifre-sifirla",
                                 "/api/kullanicilar/kayit"
                         ).permitAll()
 
-                        // Kampanyaları giriş yapmadan görüntüleme.
+                        // Kampanyaları ve şeffaflık/teslim özetlerini giriş yapmadan görüntüleme.
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/kampanyalar",
-                                "/api/kampanyalar/**"
+                                "/api/kampanyalar/**",
+                                "/api/seffaflik/**",
+                                "/api/teslimler/kampanya/**"
                         ).permitAll()
 
                         // Swagger dokümantasyonu.
@@ -146,7 +156,12 @@ public class SecurityConfig {
         );
     }
 
-    // Kullanıcı adı/parola girişi devre dışı.
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    // Kullanıcı adı/parola girişi için Spring Security form login devre dışı.
     @Bean
     public UserDetailsService jwtOnlyUserDetailsService() {
         return username -> {

@@ -530,6 +530,52 @@ class CuzdanServiceImplTest {
         );
     }
 
+    @Test
+    void sameUserCanReuseOwnExistingWalletWithoutDuplicateError() {
+        Kullanici owner = user(OWNER_ID, KullaniciRol.BAGISCI);
+        Cuzdan existingWallet = wallet(LOGIN_WALLET, owner, CuzdanDurumu.DOGRULANDI);
+        when(cuzdanRepository.findByCuzdanAdresiIgnoreCase(LOGIN_WALLET))
+                .thenReturn(Optional.of(existingWallet));
+        when(kullaniciRepository.findById(OWNER_ID))
+                .thenReturn(Optional.of(owner));
+        when(cuzdanRepository.existsByCuzdanAdresiIgnoreCase(LOGIN_WALLET))
+                .thenReturn(true);
+
+        Cuzdan result = service.cuzdanEkle(
+                OWNER_ID,
+                new CuzdanEkleRequest(LOGIN_WALLET, "Sepolia"),
+                LOGIN_WALLET
+        );
+
+        assertEquals(existingWallet, result);
+        verify(cuzdanRepository, never()).save(any(Cuzdan.class));
+    }
+
+    @Test
+    void differentUserCannotAddAlreadyRegisteredWallet() {
+        Kullanici caller = user(OWNER_ID, KullaniciRol.BAGISCI);
+        Kullanici anotherUser = user(OTHER_USER_ID, KullaniciRol.BAGISCI);
+        Cuzdan existingOtherWallet = wallet(NEW_WALLET, anotherUser, CuzdanDurumu.DOGRULANDI);
+        when(cuzdanRepository.findByCuzdanAdresiIgnoreCase(LOGIN_WALLET))
+                .thenReturn(Optional.of(wallet(LOGIN_WALLET, caller, CuzdanDurumu.DOGRULANDI)));
+        when(kullaniciRepository.findById(OWNER_ID))
+                .thenReturn(Optional.of(caller));
+        when(cuzdanRepository.existsByCuzdanAdresiIgnoreCase(NEW_WALLET))
+                .thenReturn(true);
+        when(cuzdanRepository.findByCuzdanAdresiIgnoreCase(NEW_WALLET))
+                .thenReturn(Optional.of(existingOtherWallet));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.cuzdanEkle(
+                        OWNER_ID,
+                        new CuzdanEkleRequest(NEW_WALLET, "Sepolia"),
+                        LOGIN_WALLET
+                )
+        );
+        verify(cuzdanRepository, never()).save(any(Cuzdan.class));
+    }
+
     private static String walletAddress(Credentials credentials) {
         return "0x" + Keys.getAddress(credentials.getEcKeyPair().getPublicKey());
     }

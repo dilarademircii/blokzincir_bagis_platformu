@@ -1,0 +1,2 @@
+ALTER TABLE harcamalar
+    ADD COLUMN kategori VARCHAR(30) NOT NULL DEFAULT 'DIGER';

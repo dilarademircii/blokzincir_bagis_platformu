@@ -839,15 +839,19 @@ public class BagisServiceImpl extends TemelServiceImpl<Bagis>
             String cuzdanAdresi,
             Pageable pageable) {
 
-        Cuzdan cuzdan = cuzdanRepository
+        Long kullaniciId = cuzdanRepository
                 .findByCuzdanAdresiIgnoreCase(cuzdanAdresi)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Cüzdan bulunamadı."
-                ));
+                .map(c -> c.getKullanici().getId())
+                .orElseGet(() -> kullaniciRepository
+                        .findByEmailIgnoreCase(cuzdanAdresi)
+                        .map(Kullanici::getId)
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Cüzdan bulunamadı."
+                        )));
 
         return bagisRepository.findByBagisci_Id(
-                cuzdan.getKullanici().getId(),
+                kullaniciId,
                 pageable
         );
     }

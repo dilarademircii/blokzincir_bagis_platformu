@@ -90,23 +90,29 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
 
         Cuzdan girisCuzdani = cuzdanRepository
                 .findByCuzdanAdresiIgnoreCase(girisCuzdanAdresi)
-                .orElseThrow(() -> new AccessDeniedException(
-                        "Giriş yapan cüzdan sistemde bulunamadı."
-                ));
+                .orElse(null);
 
-        Kullanici girisYapanKullanici = girisCuzdani.getKullanici();
+        Kullanici girisYapanKullanici;
+        if (girisCuzdani != null) {
+            if (girisCuzdani.getDurum() != CuzdanDurumu.DOGRULANDI) {
+                throw new AccessDeniedException(
+                        "Cüzdan eklemek için giriş cüzdanı doğrulanmış olmalıdır."
+                );
+            }
+            girisYapanKullanici = girisCuzdani.getKullanici();
+        } else {
+            girisYapanKullanici = kullaniciRepository
+                    .findByEmailIgnoreCase(girisCuzdanAdresi)
+                    .orElseThrow(() -> new AccessDeniedException(
+                            "Giriş yapan kullanıcı sistemde bulunamadı."
+                    ));
+        }
 
         if (girisYapanKullanici == null
                 || girisYapanKullanici.getHesapDurumu()
                 != HesapDurumu.AKTIF) {
             throw new AccessDeniedException(
                     "Aktif bir kullanıcı hesabı gereklidir."
-            );
-        }
-
-        if (girisCuzdani.getDurum() != CuzdanDurumu.DOGRULANDI) {
-            throw new AccessDeniedException(
-                    "Cüzdan eklemek için giriş cüzdanı doğrulanmış olmalıdır."
             );
         }
 
@@ -148,6 +154,21 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
         }
 
         if (cuzdanRepository.existsByCuzdanAdresiIgnoreCase(adres)) {
+            Optional<Cuzdan> mevcutCuzdan =
+                    cuzdanRepository.findByCuzdanAdresiIgnoreCase(adres);
+
+            if (mevcutCuzdan.isPresent()) {
+                Cuzdan kayitli = mevcutCuzdan.get();
+                if (kayitli.getKullanici() != null
+                        && Objects.equals(kayitli.getKullanici().getId(), kullanici.getId())) {
+                    if (kayitli.getDurum() == CuzdanDurumu.IPTAL) {
+                        throw new IllegalArgumentException(
+                                "Bu cüzdan adresi iptal edilmiş durumda."
+                        );
+                    }
+                    return kayitli;
+                }
+            }
             throw new IllegalArgumentException(
                     "Bu cüzdan adresi daha önce sisteme kaydedilmiş."
             );
@@ -286,17 +307,31 @@ public class CuzdanServiceImpl extends TemelServiceImpl<Cuzdan>
 
         Cuzdan girisCuzdani = cuzdanRepository
                 .findByCuzdanAdresiIgnoreCase(walletAddress)
-                .orElseThrow(() -> new AccessDeniedException(
-                        "Giriş yapan cüzdan sistemde bulunamadı."
-                ));
-        Kullanici kullanici = girisCuzdani.getKullanici();
-        if (girisCuzdani.getDurum() != CuzdanDurumu.DOGRULANDI
-                || kullanici == null
-                || kullanici.getHesapDurumu() != HesapDurumu.AKTIF
-                || kullanici.getRol() == null) {
-            throw new AccessDeniedException(
-                    "Aktif hesabı olan doğrulanmış bir cüzdan gereklidir."
-            );
+                .orElse(null);
+
+        Kullanici kullanici;
+        if (girisCuzdani != null) {
+            kullanici = girisCuzdani.getKullanici();
+            if (girisCuzdani.getDurum() != CuzdanDurumu.DOGRULANDI
+                    || kullanici == null
+                    || kullanici.getHesapDurumu() != HesapDurumu.AKTIF
+                    || kullanici.getRol() == null) {
+                throw new AccessDeniedException(
+                        "Aktif hesabı olan doğrulanmış bir cüzdan gereklidir."
+                );
+            }
+        } else {
+            kullanici = kullaniciRepository
+                    .findByEmailIgnoreCase(walletAddress)
+                    .orElseThrow(() -> new AccessDeniedException(
+                            "Giriş yapan kullanıcı sistemde bulunamadı."
+                    ));
+            if (kullanici.getHesapDurumu() != HesapDurumu.AKTIF
+                    || kullanici.getRol() == null) {
+                throw new AccessDeniedException(
+                        "Aktif bir kullanıcı hesabı gereklidir."
+                );
+            }
         }
         return kullanici;
     }

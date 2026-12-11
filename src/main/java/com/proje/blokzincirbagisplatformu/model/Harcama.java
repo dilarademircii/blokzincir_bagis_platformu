@@ -1,6 +1,7 @@
 package com.proje.blokzincirbagisplatformu.model;
 
 import com.proje.blokzincirbagisplatformu.model.enums.HarcamaDurumu;
+import com.proje.blokzincirbagisplatformu.model.enums.HarcamaKategorisi;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -38,6 +39,10 @@ public class Harcama {
     @Column(nullable = false, length = 30)
     private HarcamaDurumu durum;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private HarcamaKategorisi kategori;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "kampanya_id", nullable = false)
     private Kampanya kampanya;
@@ -70,6 +75,9 @@ public class Harcama {
 
         if (durum == null) {
             durum = HarcamaDurumu.BEKLEMEDE;
+        }
+        if (kategori == null) {
+            kategori = HarcamaKategorisi.DIGER;
         }
     }
 }

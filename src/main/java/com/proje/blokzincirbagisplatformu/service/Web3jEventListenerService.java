@@ -36,6 +36,8 @@ public class Web3jEventListenerService {
             LoggerFactory.getLogger(Web3jEventListenerService.class);
 
     private static final long SEPOLIA_CHAIN_ID = 11155111L;
+    private static final long INITIAL_BACKOFF_MS = 60_000L;
+    private static final long MAX_BACKOFF_MS = 900_000L;
 
     private static final Event BAGIS_YAPILDI_EVENT = new Event(
             "BagisYapildi",
@@ -54,6 +56,11 @@ public class Web3jEventListenerService {
     private final long configuredStartBlock;
     private final int blockChunkSize;
     private final int reorgLookback;
+
+    private volatile boolean chainIdVerified = false;
+    private volatile long lastSuccessfulLatestBlock = -1L;
+    private volatile long nextAllowedScanAtMs = 0L;
+    private int consecutiveRateLimits = 0;
 
     public Web3jEventListenerService(
             Web3j web3j,
@@ -96,7 +103,7 @@ public class Web3jEventListenerService {
 
     @Scheduled(
             fixedDelayString =
-                    "${blockchain.event-scan-interval-ms:30000}")
+                    "${blockchain.event-scan-interval-ms:60000}")
     public void blockchainEventleriniTara() {
 
         if (contractAddress == null || contractAddress.isBlank()) {
@@ -113,7 +120,30 @@ public class Web3jEventListenerService {
             return;
         }
 
+        long now = System.currentTimeMillis();
+        if (now < nextAllowedScanAtMs) {
+            logger.debug(
+                    "Blockchain event taraması 429 backoff nedeniyle bekliyor ({} ms kaldı).",
+                    nextAllowedScanAtMs - now);
+            return;
+        }
+
         try {
+            if (!chainIdVerified) {
+                BigInteger rpcChainId = web3j.ethChainId()
+                        .send().getChainId();
+
+                if (rpcChainId == null
+                        || !BigInteger.valueOf(SEPOLIA_CHAIN_ID)
+                        .equals(rpcChainId)) {
+                    logger.error(
+                            "Blockchain RPC chain ID does not match "
+                                    + "configured Sepolia network.");
+                    return;
+                }
+                chainIdVerified = true;
+            }
+
             BigInteger latestBlock = web3j.ethBlockNumber()
                     .send().getBlockNumber();
 
@@ -123,31 +153,26 @@ public class Web3jEventListenerService {
                 return;
             }
 
-            BigInteger rpcChainId = web3j.ethChainId()
-                    .send().getChainId();
-
-            if (rpcChainId == null
-                    || !BigInteger.valueOf(SEPOLIA_CHAIN_ID)
-                    .equals(rpcChainId)) {
-                logger.error(
-                        "Blockchain RPC chain ID does not match "
-                                + "configured Sepolia network.");
-                return;
-            }
-
             long latest = latestBlock.longValueExact();
-
-            reorgKontrolEt(latest);
 
             long cursor = cursorRepository.findById(SEPOLIA_CHAIN_ID)
                     .map(BlockchainEventTaramaDurumu::getSonTarananBlok)
                     .orElse(configuredStartBlock - 1);
+
+            if (latest <= lastSuccessfulLatestBlock && cursor >= latest) {
+                consecutiveRateLimits = 0;
+                return;
+            }
+
+            reorgKontrolEt(latest);
 
             long fromBlock = Math.max(
                     configuredStartBlock,
                     Math.max(0, cursor - reorgLookback + 1));
 
             if (fromBlock > latest) {
+                lastSuccessfulLatestBlock = latest;
+                consecutiveRateLimits = 0;
                 return;
             }
 
@@ -157,11 +182,21 @@ public class Web3jEventListenerService {
 
             loglariKaydet(fromBlock, toBlock);
 
+            if (toBlock >= latest) {
+                lastSuccessfulLatestBlock = latest;
+            }
+            consecutiveRateLimits = 0;
+            nextAllowedScanAtMs = 0L;
+
         } catch (IOException e) {
-            logger.warn(
-                    "Blockchain event taraması RPC hatası nedeniyle ertelendi; "
-                            + "sonraki taramada aynı bloktan sürdürülecek.",
-                    e);
+            if (rateLimitHatasiMi(e)) {
+                rateLimitBackoffUygula(e);
+            } else {
+                logger.warn(
+                        "Blockchain event taraması RPC hatası nedeniyle ertelendi; "
+                                + "sonraki taramada aynı bloktan sürdürülecek.",
+                        e);
+            }
 
         } catch (ArithmeticException | IllegalArgumentException e) {
             logger.error(
@@ -169,11 +204,45 @@ public class Web3jEventListenerService {
                     e);
 
         } catch (RuntimeException e) {
-            logger.error(
-                    "Blockchain event taraması beklenmeyen bir hatayla "
-                            + "başarısız oldu; tarama konumu ilerletilmedi.",
-                    e);
+            if (rateLimitHatasiMi(e)) {
+                rateLimitBackoffUygula(e);
+            } else {
+                logger.error(
+                        "Blockchain event taraması beklenmeyen bir hatayla "
+                                + "başarısız oldu; tarama konumu ilerletilmedi.",
+                        e);
+            }
         }
+    }
+
+    private void rateLimitBackoffUygula(Throwable e) {
+        consecutiveRateLimits++;
+        int shift = Math.min(consecutiveRateLimits - 1, 4);
+        long backoffMs = Math.min(MAX_BACKOFF_MS, INITIAL_BACKOFF_MS << shift);
+        nextAllowedScanAtMs = System.currentTimeMillis() + backoffMs;
+        logger.warn(
+                "Blockchain RPC 429 Too Many Requests hatası alındı. "
+                        + "{} sn beklenip aynı bloktan devam edilecek (deneme={}): {}",
+                backoffMs / 1000,
+                consecutiveRateLimits,
+                e.getMessage());
+    }
+
+    private boolean rateLimitHatasiMi(Throwable throwable) {
+        Throwable current = throwable;
+        while (current != null) {
+            String msg = current.getMessage();
+            if (msg != null) {
+                String lower = msg.toLowerCase();
+                if (lower.contains("429")
+                        || lower.contains("too many requests")
+                        || lower.contains("rate limit")) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private void loglariKaydet(long fromBlock, long toBlock)
@@ -232,6 +301,12 @@ public class Web3jEventListenerService {
                                 BigInteger.valueOf(
                                         event.getBlokNumarasi())),
                         false).send();
+
+                if (blockResponse.hasError()) {
+                    throw new IOException(
+                            "Blockchain RPC blok sorgusunu reddetti: "
+                                    + blockResponse.getError().getMessage());
+                }
 
                 EthBlock.Block block = blockResponse.getBlock();
 

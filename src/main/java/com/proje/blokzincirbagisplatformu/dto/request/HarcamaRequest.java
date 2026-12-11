@@ -1,6 +1,7 @@
 
 package com.proje.blokzincirbagisplatformu.dto.request;
 
+import com.proje.blokzincirbagisplatformu.model.enums.HarcamaKategorisi;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -32,6 +33,19 @@ public record HarcamaRequest(
         Long kampanyaId,
 
         @NotNull(message = "Tedarikçi seçilmelidir.")
-        Long tedarikciId
+        Long tedarikciId,
 
-) {}
+        HarcamaKategorisi kategori
+
+) {
+    public HarcamaRequest(
+            String baslik,
+            String aciklama,
+            BigDecimal tutar,
+            String paraBirimi,
+            Long kampanyaId,
+            Long tedarikciId
+    ) {
+        this(baslik, aciklama, tutar, paraBirimi, kampanyaId, tedarikciId, HarcamaKategorisi.DIGER);
+    }
+}

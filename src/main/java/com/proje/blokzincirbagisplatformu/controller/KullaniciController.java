@@ -56,11 +56,11 @@ public class KullaniciController {
     public ResponseEntity<KullaniciResponse> profilGetir(
             @AuthenticationPrincipal String cuzdanAdresi) {
 
-        Cuzdan cuzdan = cuzdanRepository
+        Kullanici kullanici = cuzdanRepository
                 .findByCuzdanAdresiIgnoreCase(cuzdanAdresi)
-                .orElseThrow(() -> new AccessDeniedException("Cüzdan sistemde bulunamadı."));
+                .map(Cuzdan::getKullanici)
+                .orElseGet(() -> kullaniciService.emailIleGetir(cuzdanAdresi).orElse(null));
 
-        Kullanici kullanici = cuzdan.getKullanici();
         if (kullanici == null) {
             return ResponseEntity.notFound().build();
         }
